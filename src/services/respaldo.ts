@@ -1,0 +1,160 @@
+import { File, Paths } from 'expo-file-system';
+import * as Sharing from 'expo-sharing';
+import * as DocumentPicker from 'expo-document-picker';
+import type { SQLiteDatabase } from 'expo-sqlite';
+import { hoyISO } from '@/utils/fecha';
+
+interface RespaldoData {
+  app: 'GymDiario';
+  version: number;
+  exportado: string;
+  tablas: {
+    ejercicio: Record<string, unknown>[];
+    dia_rutina: Record<string, unknown>[];
+    rutina_ejercicio: Record<string, unknown>[];
+    sesion: Record<string, unknown>[];
+    serie: Record<string, unknown>[];
+    ajustes: Record<string, unknown>[];
+  };
+}
+
+export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
+  const data: RespaldoData = {
+    app: 'GymDiario',
+    version: 1,
+    exportado: new Date().toISOString(),
+    tablas: {
+      ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
+      dia_rutina: await db.getAllAsync('SELECT * FROM dia_rutina'),
+      rutina_ejercicio: await db.getAllAsync('SELECT * FROM rutina_ejercicio'),
+      sesion: await db.getAllAsync('SELECT * FROM sesion'),
+      serie: await db.getAllAsync('SELECT * FROM serie'),
+      ajustes: await db.getAllAsync('SELECT * FROM ajustes'),
+    },
+  };
+
+  const nombre = `GymDiario-respaldo-${hoyISO()}.json`;
+  const archivo = new File(Paths.cache, nombre);
+  await archivo.write(JSON.stringify(data, null, 2));
+
+  const disponible = await Sharing.isAvailableAsync();
+  if (!disponible) {
+    throw new Error('No se puede compartir archivos en este dispositivo.');
+  }
+  await Sharing.shareAsync(archivo.uri, {
+    mimeType: 'application/json',
+    dialogTitle: 'Guardar respaldo de GymDiario',
+    UTI: 'public.json',
+  });
+}
+
+export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
+  const res = await DocumentPicker.getDocumentAsync({
+    type: ['application/json', 'text/plain', '*/*'],
+    copyToCacheDirectory: true,
+  });
+  if (res.canceled || !res.assets?.[0]) return false;
+
+  const archivo = new File(res.assets[0].uri);
+  const texto = await archivo.text();
+  let data: RespaldoData;
+  try {
+    data = JSON.parse(texto);
+  } catch {
+    throw new Error('El archivo seleccionado no es un JSON válido.');
+  }
+
+  if (data?.app !== 'GymDiario' || !data.tablas) {
+    throw new Error('Este archivo no corresponde a un respaldo de GymDiario.');
+  }
+
+  const { ejercicio, dia_rutina, rutina_ejercicio, sesion, serie, ajustes } = data.tablas;
+  if (!Array.isArray(ejercicio) || !Array.isArray(dia_rutina)) {
+    throw new Error('El respaldo está incompleto o dañado.');
+  }
+
+  await db.execAsync('PRAGMA foreign_keys = OFF;');
+  try {
+    await db.withTransactionAsync(async () => {
+      await db.execAsync(`
+        DELETE FROM serie;
+        DELETE FROM sesion;
+        DELETE FROM rutina_ejercicio;
+        DELETE FROM dia_rutina;
+        DELETE FROM ejercicio;
+        DELETE FROM ajustes;
+      `);
+
+      for (const e of ejercicio) {
+        await db.runAsync(
+          'INSERT INTO ejercicio (id, nombre, grupo, tipo, personalizado, archivado) VALUES (?, ?, ?, ?, ?, ?)',
+          Number(e.id),
+          String(e.nombre ?? ''),
+          String(e.grupo ?? 'Otros'),
+          String(e.tipo ?? 'aislamiento'),
+          Number(e.personalizado ?? 0),
+          Number(e.archivado ?? 0)
+        );
+      }
+
+      for (const d of dia_rutina) {
+        await db.runAsync(
+          'INSERT INTO dia_rutina (dia, nombre, activo) VALUES (?, ?, ?)',
+          Number(d.dia),
+          String(d.nombre ?? ''),
+          Number(d.activo ?? 0)
+        );
+      }
+
+      for (const re of rutina_ejercicio ?? []) {
+        await db.runAsync(
+          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, notas) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          Number(re.id),
+          Number(re.dia),
+          Number(re.ejercicio_id),
+          Number(re.orden ?? 0),
+          Number(re.series_obj ?? 3),
+          String(re.reps_obj ?? '10'),
+          String(re.notas ?? '')
+        );
+      }
+
+      for (const s of sesion ?? []) {
+        await db.runAsync(
+          'INSERT INTO sesion (id, fecha, dia, nombre, notas, creado) VALUES (?, ?, ?, ?, ?, ?)',
+          Number(s.id),
+          String(s.fecha),
+          s.dia === null || s.dia === undefined ? null : Number(s.dia),
+          String(s.nombre ?? ''),
+          String(s.notas ?? ''),
+          String(s.creado ?? new Date().toISOString())
+        );
+      }
+
+      for (const sr of serie ?? []) {
+        await db.runAsync(
+          'INSERT INTO serie (id, sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          Number(sr.id),
+          Number(sr.sesion_id),
+          Number(sr.ejercicio_id),
+          Number(sr.orden_ejercicio ?? 0),
+          Number(sr.numero ?? 1),
+          Number(sr.kg ?? 0),
+          Number(sr.reps ?? 0)
+        );
+      }
+
+      for (const a of ajustes ?? []) {
+        await db.runAsync(
+          'INSERT INTO ajustes (clave, valor) VALUES (?, ?)',
+          String(a.clave),
+          String(a.valor)
+        );
+      }
+    });
+  } finally {
+    await db.execAsync('PRAGMA foreign_keys = ON;');
+  }
+
+  return true;
+}

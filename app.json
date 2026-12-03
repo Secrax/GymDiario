@@ -1,0 +1,39 @@
+{
+  "expo": {
+    "name": "GymDiario",
+    "slug": "gymdiario",
+    "version": "1.0.0",
+    "scheme": "gymdiario",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.secrax.gymdiario"
+    },
+    "android": {
+      "package": "com.secrax.gymdiario",
+      "versionCode": 10000,
+      "permissions": ["REQUEST_INSTALL_PACKAGES"],
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-router",
+      "expo-sqlite",
+      "expo-sharing",
+      "./plugins/withReleaseSigning"
+    ],
+    "extra": {
+      "githubRepo": "Secrax/GymDiario"
+    }
+  }
+}
