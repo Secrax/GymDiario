@@ -1,7 +1,8 @@
 /**
  * Config plugin:
  * 1. Firma el APK "release" con la llave propia de GymDiario (desde variables de entorno).
- * 2. Limita CMAKE_OBJECT_PATH_MAX=150 para evitar el límite de 260 caracteres de Windows.
+ * 2. Acorta el directorio de CMake y ajusta CMAKE_OBJECT_PATH_MAX para evitar el límite
+ *    de 260 caracteres de Windows al compilar módulos nativos C++.
  */
 const { withAppBuildGradle } = require('expo/config-plugins');
 
@@ -35,13 +36,21 @@ module.exports = function withReleaseSigning(config) {
       '$1signingConfig signingConfigs.release'
     );
 
-    const cmakeShort = `
+    const cmakeArgs = `
         externalNativeBuild {
             cmake {
-                arguments "-DCMAKE_OBJECT_PATH_MAX=150"
+                arguments "-DCMAKE_OBJECT_PATH_MAX=240"
             }
         }`;
-    gradle = gradle.replace(/defaultConfig\s*\{/, (m) => `${m}${cmakeShort}`);
+    gradle = gradle.replace(/defaultConfig\s*\{/, (m) => `${m}${cmakeArgs}`);
+
+    const cmakeDir = `
+    externalNativeBuild {
+        cmake {
+            buildStagingDirectory file("\${System.getProperty('java.io.tmpdir')}/gd")
+        }
+    }`;
+    gradle = gradle.replace(/android\s*\{/, (m) => `${m}${cmakeDir}`);
 
     cfg.modResults.contents = gradle;
     return cfg;
