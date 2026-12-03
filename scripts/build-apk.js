@@ -1,6 +1,5 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
-const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
@@ -49,45 +48,14 @@ const run = (cmd, cwd = root) => {
 
 run('npx expo prebuild --platform android --no-install');
 
-// En Windows, CMake/Ninja falla si la ruta del proyecto supera los 260 caracteres.
-// Creamos un junction temporal corto en %USERPROFILE%\.gd (sin permisos de admin).
-let workRoot = root;
-let junction = null;
-if (process.platform === 'win32' && root.length > 35) {
-  const candidato = path.join(os.homedir(), '.gd');
-  if (candidato.length < root.length - 10) {
-    try {
-      if (fs.existsSync(candidato)) {
-        execSync(`cmd /c rmdir "${candidato}"`, { stdio: 'ignore' });
-      }
-      execSync(`cmd /c mklink /J "${candidato}" "${root}"`, { stdio: 'ignore' });
-      junction = candidato;
-      workRoot = candidato;
-      console.log(`Usando ruta corta temporal ${junction} para evitar límite de 260 caracteres.`);
-    } catch {
-      // continuar con la ruta original
-    }
-  }
-}
+const androidDir = path.join(root, 'android');
+const gradleCmd = process.platform === 'win32' ? 'gradlew.bat assembleRelease' : './gradlew assembleRelease';
+run(gradleCmd, androidDir);
 
-try {
-  const androidDir = path.join(workRoot, 'android');
-  const gradleCmd = process.platform === 'win32' ? 'gradlew.bat assembleRelease' : './gradlew assembleRelease';
-  run(gradleCmd, androidDir);
+const apkOrigen = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+const releasesDir = path.join(root, 'releases');
+fs.mkdirSync(releasesDir, { recursive: true });
+const apkDest = path.join(releasesDir, `GymDiario-v${version}.apk`);
+fs.copyFileSync(apkOrigen, apkDest);
 
-  const apkOrigen = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
-  const releasesDir = path.join(root, 'releases');
-  fs.mkdirSync(releasesDir, { recursive: true });
-  const apkDest = path.join(releasesDir, `GymDiario-v${version}.apk`);
-  fs.copyFileSync(apkOrigen, apkDest);
-
-  console.log(`\nAPK generado en: ${apkDest}`);
-} finally {
-  if (junction) {
-    try {
-      execSync(`cmd /c rmdir "${junction}"`, { stdio: 'ignore' });
-    } catch {
-      // ignorar si ya fue eliminada
-    }
-  }
-}
+console.log(`\nAPK generado en: ${apkDest}`);

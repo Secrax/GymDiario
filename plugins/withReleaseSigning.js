@@ -1,9 +1,7 @@
 /**
- * Config plugin: firma el APK "release" con la llave propia de GymDiario.
- * La llave NUNCA se sube al repositorio. Se lee desde variables de entorno:
- *   GYMDIARIO_KEYSTORE_PATH, GYMDIARIO_KEYSTORE_PASSWORD,
- *   GYMDIARIO_KEY_ALIAS, GYMDIARIO_KEY_PASSWORD
- * Si no están definidas, el build release usa la llave de debug (solo para pruebas).
+ * Config plugin:
+ * 1. Firma el APK "release" con la llave propia de GymDiario (desde variables de entorno).
+ * 2. Limita CMAKE_OBJECT_PATH_MAX=150 para evitar el límite de 260 caracteres de Windows.
  */
 const { withAppBuildGradle } = require('expo/config-plugins');
 
@@ -30,14 +28,20 @@ module.exports = function withReleaseSigning(config) {
             }
         }`;
 
-    // Agrega la configuración "release" dentro de signingConfigs { ... }
     gradle = gradle.replace(/signingConfigs\s*\{/, (m) => `${m}${releaseSigning}`);
 
-    // En buildTypes.release, usa signingConfigs.release en vez de debug
     gradle = gradle.replace(
       /(buildTypes\s*\{[\s\S]*?release\s*\{[\s\S]*?)signingConfig\s+signingConfigs\.debug/,
       '$1signingConfig signingConfigs.release'
     );
+
+    const cmakeShort = `
+        externalNativeBuild {
+            cmake {
+                arguments "-DCMAKE_OBJECT_PATH_MAX=150"
+            }
+        }`;
+    gradle = gradle.replace(/defaultConfig\s*\{/, (m) => `${m}${cmakeShort}`);
 
     cfg.modResults.contents = gradle;
     return cfg;
