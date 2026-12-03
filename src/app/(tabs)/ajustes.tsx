@@ -33,7 +33,6 @@ const MODOS: { valor: ModoTema; etiqueta: string }[] = [
 const SECCIONES_PROGRESO: { clave: SeccionProgreso; etiqueta: string }[] = [
   { clave: 'resumen', etiqueta: 'Resumen y rachas' },
   { clave: 'calendario', etiqueta: 'Calendario de asistencia' },
-  { clave: 'volumen', etiqueta: 'Volumen total' },
   { clave: 'records', etiqueta: 'Récords personales (PR)' },
 ];
 
@@ -47,7 +46,6 @@ export default function AjustesScreen() {
   const [visProgreso, setVisProgreso] = useState<VisibilidadProgreso>({
     resumen: true,
     calendario: true,
-    volumen: true,
     records: true,
   });
 

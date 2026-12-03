@@ -13,7 +13,7 @@ import {
   type Ejercicio,
 } from '@/db/repo';
 import { DIAS, fechaCorta, hoyISO } from '@/utils/fecha';
-import { formatoKg, formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
+import { formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import {
   Boton,
@@ -27,6 +27,7 @@ import {
   Vacio,
 } from '@/components/ui';
 import { SelectorEjercicio } from '@/components/SelectorEjercicio';
+import { FichaEjercicio, type DatosFichaEjercicio } from '@/components/FichaEjercicio';
 
 interface SerieForm {
   idKey: string;
@@ -38,8 +39,14 @@ interface EjercicioForm {
   ejercicioId: number;
   nombre: string;
   grupo: string;
+  subgrupo: string;
+  enfoque: string;
+  tipo: string;
   pesoCorporal: boolean;
   usaLastre: boolean;
+  instrucciones: string;
+  cuidados: string;
+  variantes: string;
   objetivo?: string;
   anterior?: string | null;
   series: SerieForm[];
@@ -54,7 +61,8 @@ export default function EntrenarScreen() {
   const sesionIdParam = params.sesionId ? Number(params.sesionId) : null;
 
   const db = useSQLiteContext();
-  const { c, f } = useTema();
+  const { c, f, oscuro } = useTema();
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [fecha, setFecha] = useState(hoyISO());
   const [nombre, setNombre] = useState('');
@@ -62,6 +70,7 @@ export default function EntrenarScreen() {
   const [diaAsociado, setDiaAsociado] = useState<number | null>(diaParam);
   const [ejercicios, setEjercicios] = useState<EjercicioForm[]>([]);
   const [modalEj, setModalEj] = useState(false);
+  const [ficha, setFicha] = useState<DatosFichaEjercicio | null>(null);
   const [guardando, setGuardando] = useState(false);
   const [cargando, setCargando] = useState(true);
 
@@ -89,8 +98,14 @@ export default function EntrenarScreen() {
               ejercicioId: s.ejercicio_id,
               nombre: s.nombre,
               grupo: s.grupo,
+              subgrupo: s.subgrupo,
+              enfoque: s.enfoque,
+              tipo: s.tipo,
               pesoCorporal: esCorp,
               usaLastre: false,
+              instrucciones: s.instrucciones,
+              cuidados: s.cuidados,
+              variantes: s.variantes,
               anterior: ult
                 ? `${fechaCorta(ult.fecha)}: ${ult.series
                     .map((x) => formatoSerieCorta(x.kg, x.reps, esCorp))
@@ -117,7 +132,6 @@ export default function EntrenarScreen() {
           const esCorp = r.peso_corporal === 1;
           const ult = await ultimasSeries(db, r.ejercicio_id);
           const detalleRutina = parseSeriesDetalle(r.series_detalle);
-          // Prioridad de prellenado: series guardadas en rutina (actualizadas con el progreso) -> última sesión -> peso/reps base
           const fuente = detalleRutina.length > 0 ? detalleRutina : ult?.series ?? [];
           const count = Math.max(1, fuente.length || r.series_obj);
           const usaLastre = esCorp && fuente.some((x) => x.kg > 0);
@@ -140,8 +154,14 @@ export default function EntrenarScreen() {
             ejercicioId: r.ejercicio_id,
             nombre: r.nombre,
             grupo: r.grupo,
+            subgrupo: r.subgrupo,
+            enfoque: r.enfoque,
+            tipo: r.tipo,
             pesoCorporal: esCorp,
             usaLastre: usaLastre || (esCorp && (r.kg_obj ?? 0) > 0),
+            instrucciones: r.instrucciones,
+            cuidados: r.cuidados,
+            variantes: r.variantes,
             objetivo: `${r.series_obj}×${r.reps_obj}`,
             anterior: ult
               ? `${fechaCorta(ult.fecha)}: ${ult.series
@@ -180,8 +200,14 @@ export default function EntrenarScreen() {
         ejercicioId: ej.id,
         nombre: ej.nombre,
         grupo: ej.grupo,
+        subgrupo: ej.subgrupo,
+        enfoque: ej.enfoque,
+        tipo: ej.tipo,
         pesoCorporal: esCorp,
         usaLastre,
+        instrucciones: ej.instrucciones,
+        cuidados: ej.cuidados,
+        variantes: ej.variantes,
         anterior: ult
           ? `${fechaCorta(ult.fecha)}: ${ult.series
               .map((x) => formatoSerieCorta(x.kg, x.reps, esCorp))
@@ -255,7 +281,6 @@ export default function EntrenarScreen() {
           .map((s) => {
             const reps = parseInt(s.reps.trim(), 10);
             const kgTexto = s.kg.trim();
-            // Para ejercicios de peso corporal, dejar el campo vacío o desactivado significa 0 kg extra (solo cuerpo)
             const kg =
               ej.pesoCorporal && (!ej.usaLastre || kgTexto === '') ? 0 : parseNum(kgTexto);
             return { kg, reps };
@@ -291,8 +316,6 @@ export default function EntrenarScreen() {
     }
   };
 
-  // Volumen en vivo
-  let volumenTotal = 0;
   let seriesCompletas = 0;
   for (const ej of ejercicios) {
     for (const s of ej.series) {
@@ -300,7 +323,6 @@ export default function EntrenarScreen() {
       const kgTexto = s.kg.trim();
       const kg = ej.pesoCorporal && (!ej.usaLastre || kgTexto === '') ? 0 : parseNum(kgTexto);
       if (!Number.isNaN(kg) && kg >= 0 && !Number.isNaN(reps) && reps > 0) {
-        volumenTotal += kg * reps;
         seriesCompletas++;
       }
     }
@@ -316,7 +338,7 @@ export default function EntrenarScreen() {
           <Fila style={{ justifyContent: 'space-between' }}>
             <Texto v="pequeno">FECHA: {fechaCorta(fecha)}</Texto>
             <Texto v="pequeno" color={c.acento} negrita>
-              {seriesCompletas} series · {formatoKg(volumenTotal)}
+              {ejercicios.length} ejercicios · {seriesCompletas} series
             </Texto>
           </Fila>
           <Entrada
@@ -347,6 +369,7 @@ export default function EntrenarScreen() {
                   <Texto v="subtitulo">{ej.nombre}</Texto>
                   <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                     <Etiqueta texto={ej.grupo} />
+                    {ej.subgrupo ? <Etiqueta texto={ej.subgrupo} color={colorSub} /> : null}
                     {ej.pesoCorporal && <Etiqueta texto="Peso corporal" color={c.exito} />}
                     {ej.objetivo ? <Texto v="pequeno">Obj: {ej.objetivo}</Texto> : null}
                   </Fila>
@@ -356,12 +379,32 @@ export default function EntrenarScreen() {
                     </Texto>
                   ) : null}
                 </View>
-                <BotonIcono
-                  icono="trash-outline"
-                  etiqueta="Quitar ejercicio"
-                  color={c.peligro}
-                  onPress={() => quitarEjercicio(ejIdx)}
-                />
+                <Fila gap={0}>
+                  <BotonIcono
+                    icono="information-circle-outline"
+                    etiqueta="Ver técnica"
+                    color={c.acento}
+                    onPress={() =>
+                      setFicha({
+                        nombre: ej.nombre,
+                        grupo: ej.grupo,
+                        subgrupo: ej.subgrupo,
+                        enfoque: ej.enfoque,
+                        tipo: ej.tipo,
+                        peso_corporal: ej.pesoCorporal,
+                        instrucciones: ej.instrucciones,
+                        cuidados: ej.cuidados,
+                        variantes: ej.variantes,
+                      })
+                    }
+                  />
+                  <BotonIcono
+                    icono="trash-outline"
+                    etiqueta="Quitar ejercicio"
+                    color={c.peligro}
+                    onPress={() => quitarEjercicio(ejIdx)}
+                  />
+                </Fila>
               </Fila>
 
               {ej.pesoCorporal && (
@@ -482,6 +525,8 @@ export default function EntrenarScreen() {
           onElegir={agregarEjercicio}
           excluidos={ejercicios.map((e) => e.ejercicioId)}
         />
+
+        <FichaEjercicio ejercicio={ficha} onCerrar={() => setFicha(null)} />
       </Pantalla>
     </>
   );

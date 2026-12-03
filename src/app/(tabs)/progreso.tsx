@@ -4,32 +4,29 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  contarSesiones,
   fechasEntrenadas,
   guardarVisibilidadProgreso,
   leerVisibilidadProgreso,
   listarDias,
   obtenerFechaInicio,
   recordsPorEjercicio,
-  volumenPorSesion,
   type ResumenRecord,
   type SeccionProgreso,
   type VisibilidadProgreso,
 } from '@/db/repo';
-import { aISO, desdeISO, fechaCorta, hoyISO, inicioSemana } from '@/utils/fecha';
+import { fechaCorta, hoyISO } from '@/utils/fecha';
 import { formatoKg } from '@/utils/numeros';
 import { calcularRacha, type EstadisticasRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
-import { Chip, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
+import { Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
 import { CalendarioMes } from '@/components/CalendarioMes';
-import { GraficoBarras, type PuntoGrafico } from '@/components/Graficos';
 
 const AYUDAS: Record<SeccionProgreso, string> = {
   resumen:
     'Muestra tu racha actual y máxima según los días fijos de tu rutina. Los días de descanso no cortan tu racha, y si faltas a un día fijo pero vas otro día de esa misma semana para compensar, la racha se mantiene activa.',
   calendario:
     'Mapa visual de asistencia desde que empezaste en la app: verde son los días en que entrenaste (incluidos días extra), rojo son los días de rutina a los que faltaste y sin color son tus días de descanso.',
-  volumen:
-    'El volumen total suma kilogramos × repeticiones de todas tus series. Verlo por semana o por sesión te ayuda a saber si estás haciendo más trabajo total a lo largo del tiempo (sobrecarga progresiva).',
   records:
     'Tu mejor marca histórica (PR) en cada ejercicio. En ejercicios con peso verás tu peso máximo y tu 1RM estimado (el peso aproximado que podrías levantar a 1 repetición); en ejercicios de peso corporal verás tus repeticiones máximas o tu lastre extra.',
 };
@@ -98,34 +95,33 @@ function SeccionCard({
 
 export default function ProgresoScreen() {
   const db = useSQLiteContext();
-  const { c } = useTema();
+  const { c, oscuro } = useTema();
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [fechas, setFechas] = useState<string[]>([]);
+  const [totalSesiones, setTotalSesiones] = useState(0);
   const [diasActivos, setDiasActivos] = useState<number[]>([]);
   const [fechaInicio, setFechaInicio] = useState(hoyISO());
-  const [volumenes, setVolumenes] = useState<Array<{ id: number; fecha: string; volumen: number }>>([]);
   const [records, setRecords] = useState<ResumenRecord[]>([]);
-  const [modoVol, setModoVol] = useState<'semanal' | 'sesion'>('semanal');
   const [vis, setVis] = useState<VisibilidadProgreso>({
     resumen: true,
     calendario: true,
-    volumen: true,
     records: true,
   });
 
   const cargar = useCallback(async () => {
-    const [f, d, fi, v, r, pref] = await Promise.all([
+    const [f, tot, d, fi, r, pref] = await Promise.all([
       fechasEntrenadas(db),
+      contarSesiones(db),
       listarDias(db),
       obtenerFechaInicio(db),
-      volumenPorSesion(db),
       recordsPorEjercicio(db),
       leerVisibilidadProgreso(db),
     ]);
     setFechas(f);
+    setTotalSesiones(tot);
     setDiasActivos(d.filter((x) => x.activo === 1).map((x) => x.dia));
     setFechaInicio(fi);
-    setVolumenes(v);
     setRecords(r);
     setVis(pref);
   }, [db]);
@@ -142,29 +138,9 @@ export default function ProgresoScreen() {
   };
 
   const est: EstadisticasRacha = useMemo(
-    () => calcularRacha(fechas, volumenes.length, diasActivos, fechaInicio),
-    [fechas, volumenes.length, diasActivos, fechaInicio]
+    () => calcularRacha(fechas, totalSesiones, diasActivos, fechaInicio),
+    [fechas, totalSesiones, diasActivos, fechaInicio]
   );
-
-  const datosVolumen: PuntoGrafico[] = useMemo(() => {
-    if (modoVol === 'sesion') {
-      return volumenes.map((v) => ({
-        etiqueta: fechaCorta(v.fecha).slice(0, 5),
-        valor: v.volumen,
-      }));
-    }
-    const porSemana = new Map<string, number>();
-    for (const v of volumenes) {
-      const lun = aISO(inicioSemana(desdeISO(v.fecha)));
-      porSemana.set(lun, (porSemana.get(lun) ?? 0) + v.volumen);
-    }
-    return Array.from(porSemana.entries())
-      .sort(([a], [b]) => a.localeCompare(b))
-      .map(([lun, vol]) => ({
-        etiqueta: fechaCorta(lun).slice(0, 5),
-        valor: vol,
-      }));
-  }, [volumenes, modoVol]);
 
   return (
     <Pantalla>
@@ -198,30 +174,6 @@ export default function ProgresoScreen() {
       </SeccionCard>
 
       <SeccionCard
-        titulo="Volumen total"
-        ayuda={AYUDAS.volumen}
-        visible={vis.volumen}
-        onToggle={(v) => toggleSeccion('volumen', v)}
-      >
-        <Fila style={{ justifyContent: 'space-between' }}>
-          <Texto v="pequeno">Suma de kg × repeticiones</Texto>
-          <Fila gap={6}>
-            <Chip
-              texto="Semanal"
-              activo={modoVol === 'semanal'}
-              onPress={() => setModoVol('semanal')}
-            />
-            <Chip
-              texto="Sesión"
-              activo={modoVol === 'sesion'}
-              onPress={() => setModoVol('sesion')}
-            />
-          </Fila>
-        </Fila>
-        <GraficoBarras datos={datosVolumen} unidad="kg" />
-      </SeccionCard>
-
-      <SeccionCard
         titulo="Récords personales (PR)"
         ayuda={AYUDAS.records}
         visible={vis.records}
@@ -245,6 +197,7 @@ export default function ProgresoScreen() {
                       <Texto negrita>{r.nombre}</Texto>
                       <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                         <Etiqueta texto={r.grupo} />
+                        {r.subgrupo ? <Etiqueta texto={r.subgrupo} color={colorSub} /> : null}
                         {esCorp && <Etiqueta texto="Corporal" color={c.exito} />}
                         <Texto v="pequeno">
                           {r.sesiones} {r.sesiones === 1 ? 'sesión' : 'sesiones'} · últ. {fechaCorta(r.ultima)}

@@ -1,10 +1,11 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import { CATALOGO } from './catalogo';
+import { GUIAS } from './guias';
 import { hoyISO } from '@/utils/fecha';
 import { normalizarTexto } from '@/utils/texto';
 
 export const DB_NAME = 'gymdiario.db';
-const DB_VERSION = 2;
+const DB_VERSION = 3;
 
 async function columnaExiste(db: SQLiteDatabase, tabla: string, col: string) {
   const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tabla})`);
@@ -23,9 +24,13 @@ export async function migrarDb(db: SQLiteDatabase) {
         id INTEGER PRIMARY KEY AUTOINCREMENT,
         nombre TEXT NOT NULL,
         grupo TEXT NOT NULL,
+        subgrupo TEXT NOT NULL DEFAULT '',
+        enfoque TEXT NOT NULL DEFAULT '',
         tipo TEXT NOT NULL DEFAULT 'aislamiento',
         peso_corporal INTEGER NOT NULL DEFAULT 0,
         instrucciones TEXT NOT NULL DEFAULT '',
+        cuidados TEXT NOT NULL DEFAULT '',
+        variantes TEXT NOT NULL DEFAULT '',
         personalizado INTEGER NOT NULL DEFAULT 0,
         archivado INTEGER NOT NULL DEFAULT 0
       );
@@ -77,18 +82,26 @@ export async function migrarDb(db: SQLiteDatabase) {
     const cuenta = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM ejercicio');
     if ((cuenta?.n ?? 0) === 0) {
       await db.withTransactionAsync(async () => {
-        for (const [nombre, grupo, tipo, pesoCorporal] of CATALOGO) {
+        for (const item of CATALOGO) {
+          const g = GUIAS[item.guiaKey];
           await db.runAsync(
-            'INSERT INTO ejercicio (nombre, grupo, tipo, peso_corporal, personalizado) VALUES (?, ?, ?, ?, 0)',
-            nombre,
-            grupo,
-            tipo,
-            pesoCorporal ? 1 : 0
+            `INSERT INTO ejercicio
+              (nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            item.nombre,
+            item.grupo,
+            item.subgrupo,
+            item.enfoque,
+            item.tipo,
+            item.pesoCorporal ? 1 : 0,
+            g?.instrucciones ?? '',
+            g?.cuidados ?? '',
+            g?.variantes ?? ''
           );
         }
       });
     }
-    version = 1;
+    version = 3;
   }
 
   if (version < 2) {
@@ -104,35 +117,83 @@ export async function migrarDb(db: SQLiteDatabase) {
     if (!(await columnaExiste(db, 'rutina_ejercicio', 'series_detalle'))) {
       await db.execAsync("ALTER TABLE rutina_ejercicio ADD COLUMN series_detalle TEXT NOT NULL DEFAULT '';");
     }
+    version = 2;
+  }
 
-    // Sincronizar nuevos ejercicios del catálogo y marcar peso_corporal sin perder datos del usuario
-    const existentes = await db.getAllAsync<{ id: number; nombre: string }>('SELECT id, nombre FROM ejercicio');
-    const porNombre = new Map<string, number>();
+  if (version < 3) {
+    if (!(await columnaExiste(db, 'ejercicio', 'subgrupo'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN subgrupo TEXT NOT NULL DEFAULT '';");
+    }
+    if (!(await columnaExiste(db, 'ejercicio', 'enfoque'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN enfoque TEXT NOT NULL DEFAULT '';");
+    }
+    if (!(await columnaExiste(db, 'ejercicio', 'cuidados'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN cuidados TEXT NOT NULL DEFAULT '';");
+    }
+    if (!(await columnaExiste(db, 'ejercicio', 'variantes'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN variantes TEXT NOT NULL DEFAULT '';");
+    }
+
+    // Reasignar grupos antiguos a las 7 categorías principales + subgrupo (también para ejercicios propios)
+    await db.execAsync(`
+      UPDATE ejercicio SET grupo = 'Brazos', subgrupo = 'Bíceps' WHERE grupo = 'Bíceps';
+      UPDATE ejercicio SET grupo = 'Brazos', subgrupo = 'Tríceps' WHERE grupo = 'Tríceps';
+      UPDATE ejercicio SET grupo = 'Piernas', subgrupo = 'Glúteos' WHERE grupo = 'Glúteos';
+      UPDATE ejercicio SET grupo = 'Piernas', subgrupo = 'Pantorrillas' WHERE grupo = 'Pantorrillas';
+    `);
+
+    // Sincronizar catálogo con subgrupos, enfoques y guías detalladas sin tocar los personalizados del usuario
+    const existentes = await db.getAllAsync<{ id: number; nombre: string; personalizado: number }>(
+      'SELECT id, nombre, personalizado FROM ejercicio'
+    );
+    const porNombre = new Map<string, { id: number; personalizado: number }>();
     for (const e of existentes) {
-      porNombre.set(normalizarTexto(e.nombre), e.id);
+      porNombre.set(normalizarTexto(e.nombre), { id: e.id, personalizado: e.personalizado });
     }
 
     await db.withTransactionAsync(async () => {
-      for (const [nombre, grupo, tipo, pesoCorporal] of CATALOGO) {
-        const clave = normalizarTexto(nombre);
-        const idExistente = porNombre.get(clave);
-        if (idExistente !== undefined) {
-          if (pesoCorporal) {
-            await db.runAsync('UPDATE ejercicio SET peso_corporal = 1 WHERE id = ? AND personalizado = 0', idExistente);
+      for (const item of CATALOGO) {
+        const g = GUIAS[item.guiaKey];
+        const clave = normalizarTexto(item.nombre);
+        const ex = porNombre.get(clave);
+        if (ex) {
+          if (ex.personalizado === 0) {
+            await db.runAsync(
+              `UPDATE ejercicio
+                  SET grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, peso_corporal = ?,
+                      instrucciones = ?, cuidados = ?, variantes = ?
+                WHERE id = ?`,
+              item.grupo,
+              item.subgrupo,
+              item.enfoque,
+              item.tipo,
+              item.pesoCorporal ? 1 : 0,
+              g?.instrucciones ?? '',
+              g?.cuidados ?? '',
+              g?.variantes ?? '',
+              ex.id
+            );
           }
         } else {
           await db.runAsync(
-            'INSERT INTO ejercicio (nombre, grupo, tipo, peso_corporal, personalizado) VALUES (?, ?, ?, ?, 0)',
-            nombre,
-            grupo,
-            tipo,
-            pesoCorporal ? 1 : 0
+            `INSERT INTO ejercicio
+              (nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            item.nombre,
+            item.grupo,
+            item.subgrupo,
+            item.enfoque,
+            item.tipo,
+            item.pesoCorporal ? 1 : 0,
+            g?.instrucciones ?? '',
+            g?.cuidados ?? '',
+            g?.variantes ?? ''
           );
         }
       }
     });
 
-    version = 2;
+    version = 3;
   }
 
   // Asegurar fecha_inicio para el mapa de calendario y racha (desde que usa la app)

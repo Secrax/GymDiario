@@ -18,10 +18,18 @@ interface RespaldoData {
   };
 }
 
+function migrarGrupoLegacy(grupo: string, subgrupo: string): [string, string] {
+  if (grupo === 'Bíceps') return ['Brazos', subgrupo || 'Bíceps'];
+  if (grupo === 'Tríceps') return ['Brazos', subgrupo || 'Tríceps'];
+  if (grupo === 'Glúteos') return ['Piernas', subgrupo || 'Glúteos'];
+  if (grupo === 'Pantorrillas') return ['Piernas', subgrupo || 'Pantorrillas'];
+  return [grupo || 'Otros', subgrupo];
+}
+
 export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
   const data: RespaldoData = {
     app: 'GymDiario',
-    version: 2,
+    version: 3,
     exportado: new Date().toISOString(),
     tablas: {
       ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
@@ -86,14 +94,21 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
       `);
 
       for (const e of ejercicio) {
+        const [grp, sub] = migrarGrupoLegacy(String(e.grupo ?? 'Otros'), String(e.subgrupo ?? ''));
         await db.runAsync(
-          'INSERT INTO ejercicio (id, nombre, grupo, tipo, peso_corporal, instrucciones, personalizado, archivado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          `INSERT INTO ejercicio
+            (id, nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado, archivado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           Number(e.id),
           String(e.nombre ?? ''),
-          String(e.grupo ?? 'Otros'),
+          grp,
+          sub,
+          String(e.enfoque ?? ''),
           String(e.tipo ?? 'aislamiento'),
           Number(e.peso_corporal ?? 0),
           String(e.instrucciones ?? ''),
+          String(e.cuidados ?? ''),
+          String(e.variantes ?? ''),
           Number(e.personalizado ?? 0),
           Number(e.archivado ?? 0)
         );

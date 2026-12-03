@@ -10,15 +10,23 @@ import {
   type Sesion,
 } from '@/db/repo';
 import { fechaLarga } from '@/utils/fecha';
-import { formatoKg, formatoPesoSerie } from '@/utils/numeros';
+import { formatoPesoSerie } from '@/utils/numeros';
+import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
 
-type SerieConNombre = Serie & { nombre: string; grupo: string; peso_corporal: number };
+type SerieConNombre = Serie & {
+  nombre: string;
+  grupo: string;
+  subgrupo: string;
+  peso_corporal: number;
+};
 
 export default function SesionDetalleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sesionId = Number(id);
   const db = useSQLiteContext();
+  const { oscuro } = useTema();
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [series, setSeries] = useState<SerieConNombre[]>([]);
@@ -39,7 +47,14 @@ export default function SesionDetalleScreen() {
   const grupos = useMemo(() => {
     const mapa = new Map<
       number,
-      { ejercicioId: number; nombre: string; grupo: string; pesoCorporal: boolean; series: SerieConNombre[] }
+      {
+        ejercicioId: number;
+        nombre: string;
+        grupo: string;
+        subgrupo: string;
+        pesoCorporal: boolean;
+        series: SerieConNombre[];
+      }
     >();
     for (const s of series) {
       if (!mapa.has(s.ejercicio_id)) {
@@ -47,6 +62,7 @@ export default function SesionDetalleScreen() {
           ejercicioId: s.ejercicio_id,
           nombre: s.nombre,
           grupo: s.grupo,
+          subgrupo: s.subgrupo,
           pesoCorporal: s.peso_corporal === 1,
           series: [],
         });
@@ -55,8 +71,6 @@ export default function SesionDetalleScreen() {
     }
     return Array.from(mapa.values());
   }, [series]);
-
-  const volumenTotal = useMemo(() => series.reduce((acc, s) => acc + s.kg * s.reps, 0), [series]);
 
   const onEliminar = () => {
     Alert.alert('Eliminar entrenamiento', '¿Seguro que quieres eliminar este entrenamiento? No se puede deshacer.', [
@@ -87,17 +101,17 @@ export default function SesionDetalleScreen() {
         <Fila>
           <Stat valor={String(grupos.length)} etiqueta="Ejercicios" />
           <Stat valor={String(series.length)} etiqueta="Series" />
-          <Stat valor={formatoKg(volumenTotal)} etiqueta="Volumen" />
         </Fila>
 
         {grupos.map((g) => (
           <Tarjeta key={g.ejercicioId} onPress={() => router.push(`/ejercicio/${g.ejercicioId}`)} style={{ gap: 8 }}>
-            <Fila style={{ justifyContent: 'space-between' }}>
-              <Texto v="subtitulo" style={{ flex: 1 }}>
-                {g.nombre}
-              </Texto>
-              <Etiqueta texto={g.grupo} />
-            </Fila>
+            <View style={{ gap: 4 }}>
+              <Texto v="subtitulo">{g.nombre}</Texto>
+              <Fila gap={6} style={{ flexWrap: 'wrap' }}>
+                <Etiqueta texto={g.grupo} />
+                {g.subgrupo ? <Etiqueta texto={g.subgrupo} color={colorSub} /> : null}
+              </Fila>
+            </View>
             {g.series.map((s) => (
               <Fila key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 2 }}>
                 <Texto v="sec">Serie {s.numero}</Texto>

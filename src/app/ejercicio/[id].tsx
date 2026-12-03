@@ -11,20 +11,23 @@ import {
 import { fechaCorta } from '@/utils/fecha';
 import { formatoKg, formatoPesoSerie } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
-import { Chip, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
+import { Boton, Chip, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
 import { GraficoLinea } from '@/components/Graficos';
+import { FichaEjercicio } from '@/components/FichaEjercicio';
 
-type Metrica = 'max_kg' | 'max_reps' | 'mejor_1rm' | 'volumen';
+type Metrica = 'max_kg' | 'max_reps' | 'mejor_1rm';
 
 export default function EjercicioProgresoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ejId = Number(id);
   const db = useSQLiteContext();
-  const { c } = useTema();
+  const { c, oscuro } = useTema();
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [ejercicio, setEjercicio] = useState<Ejercicio | null>(null);
   const [puntos, setPuntos] = useState<PuntoProgreso[]>([]);
   const [metrica, setMetrica] = useState<Metrica>('max_kg');
+  const [verGuia, setVerGuia] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!ejId) return;
@@ -62,13 +65,23 @@ export default function EjercicioProgresoScreen() {
       <Stack.Screen options={{ title: ejercicio?.nombre ?? 'Progreso' }} />
       <Pantalla>
         {ejercicio && (
-          <Fila gap={8} style={{ flexWrap: 'wrap' }}>
-            <Etiqueta texto={ejercicio.grupo} />
-            {esCorp && <Etiqueta texto="Peso corporal" color={c.exito} />}
-            <Texto v="sec">
-              {ejercicio.tipo === 'compuesto' ? 'Ejercicio compuesto' : 'Ejercicio de aislamiento'}
-            </Texto>
-          </Fila>
+          <View style={{ gap: 8 }}>
+            <Fila gap={6} style={{ flexWrap: 'wrap' }}>
+              <Etiqueta texto={ejercicio.grupo} />
+              {ejercicio.subgrupo ? <Etiqueta texto={ejercicio.subgrupo} color={colorSub} /> : null}
+              {esCorp && <Etiqueta texto="Peso corporal" color={c.exito} />}
+              <Texto v="sec">
+                {ejercicio.tipo === 'compuesto' ? 'Compuesto' : 'Aislamiento'}
+              </Texto>
+            </Fila>
+            <Boton
+              titulo="Ver guía, cuidados y variantes"
+              icono="information-circle-outline"
+              tipo="secundario"
+              compacto
+              onPress={() => setVerGuia(true)}
+            />
+          </View>
         )}
 
         <Fila>
@@ -104,7 +117,6 @@ export default function EjercicioProgresoScreen() {
                   onPress={() => setMetrica('max_kg')}
                 />
                 <Chip texto="1RM est." activo={metrica === 'mejor_1rm'} onPress={() => setMetrica('mejor_1rm')} />
-                <Chip texto="Volumen" activo={metrica === 'volumen'} onPress={() => setMetrica('volumen')} />
               </>
             )}
           </Fila>
@@ -121,11 +133,7 @@ export default function EjercicioProgresoScreen() {
                 <Fila style={{ justifyContent: 'space-between' }}>
                   <View style={{ gap: 2 }}>
                     <Texto negrita>{fechaCorta(p.fecha)}</Texto>
-                    {p.volumen > 0 ? (
-                      <Texto v="pequeno">Volumen: {formatoKg(p.volumen)}</Texto>
-                    ) : (
-                      <Texto v="pequeno">Solo peso corporal</Texto>
-                    )}
+                    <Texto v="pequeno">Máx. {p.max_reps} reps en una serie</Texto>
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Texto negrita>
@@ -138,6 +146,8 @@ export default function EjercicioProgresoScreen() {
             ))
           )}
         </View>
+
+        <FichaEjercicio ejercicio={verGuia ? ejercicio : null} onCerrar={() => setVerGuia(false)} />
       </Pantalla>
     </>
   );

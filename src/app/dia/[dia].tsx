@@ -30,6 +30,7 @@ import {
   Vacio,
 } from '@/components/ui';
 import { SelectorEjercicio } from '@/components/SelectorEjercicio';
+import { FichaEjercicio } from '@/components/FichaEjercicio';
 
 interface SerieEdit {
   kg: string;
@@ -40,12 +41,14 @@ export default function DiaRutinaScreen() {
   const { dia: diaParam } = useLocalSearchParams<{ dia: string }>();
   const diaNum = Math.max(1, Math.min(7, Number(diaParam) || 1));
   const db = useSQLiteContext();
-  const { c, f } = useTema();
+  const { c, f, oscuro } = useTema();
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [nombre, setNombre] = useState('');
   const [activo, setActivo] = useState(false);
   const [ejercicios, setEjercicios] = useState<RutinaEjercicio[]>([]);
   const [modalAgregar, setModalAgregar] = useState(false);
+  const [ficha, setFicha] = useState<RutinaEjercicio | null>(null);
 
   const [editando, setEditando] = useState<RutinaEjercicio | null>(null);
   const [edSeries, setEdSeries] = useState<SerieEdit[]>([]);
@@ -230,6 +233,7 @@ export default function DiaRutinaScreen() {
                     <Texto negrita>{item.nombre}</Texto>
                     <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                       <Etiqueta texto={item.grupo} />
+                      {item.subgrupo ? <Etiqueta texto={item.subgrupo} color={colorSub} /> : null}
                       {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
                       <Texto v="sec">
                         {item.series_obj} series × {item.reps_obj} reps
@@ -251,6 +255,12 @@ export default function DiaRutinaScreen() {
                   </View>
 
                   <Fila gap={0}>
+                    <BotonIcono
+                      icono="information-circle-outline"
+                      etiqueta="Ver técnica"
+                      color={c.acento}
+                      onPress={() => setFicha(item)}
+                    />
                     <BotonIcono
                       icono="chevron-up"
                       etiqueta="Subir"
@@ -292,6 +302,8 @@ export default function DiaRutinaScreen() {
           excluidos={ejercicios.map((e) => e.ejercicio_id)}
         />
 
+        <FichaEjercicio ejercicio={ficha} onCerrar={() => setFicha(null)} />
+
         <Modal visible={!!editando} transparent animationType="fade" onRequestClose={() => setEditando(null)}>
           <Pressable
             onPress={() => setEditando(null)}
@@ -314,7 +326,23 @@ export default function DiaRutinaScreen() {
                 borderColor: c.borde,
               }}
             >
-              <Texto v="subtitulo">{editando?.nombre}</Texto>
+              <Fila style={{ justifyContent: 'space-between' }}>
+                <Texto v="subtitulo" style={{ flex: 1 }}>
+                  {editando?.nombre}
+                </Texto>
+                {editando && (
+                  <BotonIcono
+                    icono="information-circle-outline"
+                    etiqueta="Ver técnica"
+                    color={c.acento}
+                    onPress={() => {
+                      const ej = editando;
+                      setEditando(null);
+                      setFicha(ej);
+                    }}
+                  />
+                )}
+              </Fila>
               <Texto v="pequeno">
                 {editando?.peso_corporal
                   ? 'Ejercicio de peso corporal: deja el peso vacío si es solo tu cuerpo, o anota los kg de lastre extra.'

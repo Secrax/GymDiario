@@ -6,11 +6,27 @@ export interface Ejercicio {
   id: number;
   nombre: string;
   grupo: GrupoMuscular;
+  subgrupo: string;
+  enfoque: string;
   tipo: TipoEjercicio;
   peso_corporal: number;
   instrucciones: string;
+  cuidados: string;
+  variantes: string;
   personalizado: number;
   archivado: number;
+}
+
+export interface EjercicioInput {
+  nombre: string;
+  grupo: GrupoMuscular;
+  subgrupo?: string;
+  enfoque?: string;
+  tipo: TipoEjercicio;
+  pesoCorporal?: boolean;
+  instrucciones?: string;
+  cuidados?: string;
+  variantes?: string;
 }
 
 export interface DiaRutina {
@@ -36,8 +52,13 @@ export interface RutinaEjercicio {
   notas: string;
   nombre: string;
   grupo: GrupoMuscular;
+  subgrupo: string;
+  enfoque: string;
   tipo: TipoEjercicio;
   peso_corporal: number;
+  instrucciones: string;
+  cuidados: string;
+  variantes: string;
 }
 
 export interface Sesion {
@@ -81,7 +102,7 @@ export function parseSeriesDetalle(raw: string | null | undefined): SerieInput[]
 
 export function listarEjercicios(db: SQLiteDatabase) {
   return db.getAllAsync<Ejercicio>(
-    'SELECT * FROM ejercicio WHERE archivado = 0 ORDER BY grupo, nombre COLLATE NOCASE'
+    'SELECT * FROM ejercicio WHERE archivado = 0 ORDER BY grupo, subgrupo, nombre COLLATE NOCASE'
   );
 }
 
@@ -89,37 +110,39 @@ export function obtenerEjercicio(db: SQLiteDatabase, id: number) {
   return db.getFirstAsync<Ejercicio>('SELECT * FROM ejercicio WHERE id = ?', id);
 }
 
-export async function crearEjercicio(
-  db: SQLiteDatabase,
-  nombre: string,
-  grupo: GrupoMuscular,
-  tipo: TipoEjercicio,
-  pesoCorporal = false
-) {
+export async function crearEjercicio(db: SQLiteDatabase, d: EjercicioInput) {
   const r = await db.runAsync(
-    'INSERT INTO ejercicio (nombre, grupo, tipo, peso_corporal, personalizado) VALUES (?, ?, ?, ?, 1)',
-    nombre.trim(),
-    grupo,
-    tipo,
-    pesoCorporal ? 1 : 0
+    `INSERT INTO ejercicio
+      (nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+    d.nombre.trim(),
+    d.grupo,
+    (d.subgrupo ?? '').trim(),
+    (d.enfoque ?? '').trim(),
+    d.tipo,
+    d.pesoCorporal ? 1 : 0,
+    (d.instrucciones ?? '').trim(),
+    (d.cuidados ?? '').trim(),
+    (d.variantes ?? '').trim()
   );
   return r.lastInsertRowId;
 }
 
-export async function editarEjercicio(
-  db: SQLiteDatabase,
-  id: number,
-  nombre: string,
-  grupo: GrupoMuscular,
-  tipo: TipoEjercicio,
-  pesoCorporal = false
-) {
+export async function editarEjercicio(db: SQLiteDatabase, id: number, d: EjercicioInput) {
   await db.runAsync(
-    'UPDATE ejercicio SET nombre = ?, grupo = ?, tipo = ?, peso_corporal = ? WHERE id = ?',
-    nombre.trim(),
-    grupo,
-    tipo,
-    pesoCorporal ? 1 : 0,
+    `UPDATE ejercicio
+        SET nombre = ?, grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, peso_corporal = ?,
+            instrucciones = ?, cuidados = ?, variantes = ?
+      WHERE id = ?`,
+    d.nombre.trim(),
+    d.grupo,
+    (d.subgrupo ?? '').trim(),
+    (d.enfoque ?? '').trim(),
+    d.tipo,
+    d.pesoCorporal ? 1 : 0,
+    (d.instrucciones ?? '').trim(),
+    (d.cuidados ?? '').trim(),
+    (d.variantes ?? '').trim(),
     id
   );
 }
@@ -159,7 +182,8 @@ export async function guardarDia(db: SQLiteDatabase, dia: number, nombre: string
 
 export function listarRutinaDia(db: SQLiteDatabase, dia: number) {
   return db.getAllAsync<RutinaEjercicio>(
-    `SELECT re.*, e.nombre, e.grupo, e.tipo, e.peso_corporal
+    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.peso_corporal,
+            e.instrucciones, e.cuidados, e.variantes
        FROM rutina_ejercicio re JOIN ejercicio e ON e.id = re.ejercicio_id
       WHERE re.dia = ? ORDER BY re.orden, re.id`,
     dia
@@ -307,7 +331,6 @@ export async function guardarSesion(
         );
       }
 
-      // Actualizar automáticamente la rutina con el último progreso (peso y reps de cada serie)
       if ((datos.actualizarRutina ?? esNueva) && datos.dia !== null && ej.series.length > 0) {
         const maxKg = Math.max(...ej.series.map((s) => s.kg));
         await db.runAsync(
@@ -327,7 +350,6 @@ export async function guardarSesion(
       }
     }
 
-    // Si registró una sesión anterior a fecha_inicio, retroceder fecha_inicio
     const fi = await db.getFirstAsync<{ valor: string }>(
       "SELECT valor FROM ajustes WHERE clave = 'fecha_inicio'"
     );
@@ -351,8 +373,21 @@ export function obtenerSesion(db: SQLiteDatabase, id: number) {
 }
 
 export function seriesDeSesion(db: SQLiteDatabase, id: number) {
-  return db.getAllAsync<Serie & { nombre: string; grupo: GrupoMuscular; peso_corporal: number }>(
-    `SELECT s.*, e.nombre, e.grupo, e.peso_corporal
+  return db.getAllAsync<
+    Serie & {
+      nombre: string;
+      grupo: GrupoMuscular;
+      subgrupo: string;
+      enfoque: string;
+      tipo: TipoEjercicio;
+      peso_corporal: number;
+      instrucciones: string;
+      cuidados: string;
+      variantes: string;
+    }
+  >(
+    `SELECT s.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.peso_corporal,
+            e.instrucciones, e.cuidados, e.variantes
        FROM serie s JOIN ejercicio e ON e.id = s.ejercicio_id
       WHERE s.sesion_id = ? ORDER BY s.orden_ejercicio, s.numero`,
     id
@@ -373,6 +408,11 @@ export function listarSesiones(db: SQLiteDatabase) {
 export async function fechasEntrenadas(db: SQLiteDatabase): Promise<string[]> {
   const rows = await db.getAllAsync<{ fecha: string }>('SELECT DISTINCT fecha FROM sesion ORDER BY fecha');
   return rows.map((r) => r.fecha);
+}
+
+export async function contarSesiones(db: SQLiteDatabase): Promise<number> {
+  const r = await db.getFirstAsync<{ n: number }>('SELECT COUNT(*) AS n FROM sesion');
+  return r?.n ?? 0;
 }
 
 /** Series de la última sesión (anterior a `excluirSesion`) en que se hizo el ejercicio. */
@@ -405,11 +445,10 @@ export interface PuntoProgreso {
   max_kg: number;
   reps_en_max: number;
   max_reps: number;
-  volumen: number;
   mejor_1rm: number;
 }
 
-/** Por cada sesión: peso máximo, máx. reps, volumen y 1RM estimado (Epley) del ejercicio. */
+/** Por cada sesión: peso máximo, máx. reps y 1RM estimado (Epley) del ejercicio. */
 export async function progresoEjercicio(db: SQLiteDatabase, ejercicioId: number) {
   const rows = await db.getAllAsync<{ sesion_id: number; fecha: string; kg: number; reps: number }>(
     `SELECT se.id AS sesion_id, se.fecha, s.kg, s.reps
@@ -428,7 +467,6 @@ export async function progresoEjercicio(db: SQLiteDatabase, ejercicioId: number)
         max_kg: 0,
         reps_en_max: 0,
         max_reps: 0,
-        volumen: 0,
         mejor_1rm: 0,
       };
       puntos.push(actual);
@@ -438,7 +476,6 @@ export async function progresoEjercicio(db: SQLiteDatabase, ejercicioId: number)
       actual.reps_en_max = r.reps;
     }
     if (r.reps > actual.max_reps) actual.max_reps = r.reps;
-    actual.volumen += r.kg * r.reps;
     actual.mejor_1rm = Math.max(actual.mejor_1rm, estimar1RM(r.kg, r.reps));
   }
   return puntos;
@@ -455,6 +492,7 @@ export interface ResumenRecord {
   ejercicio_id: number;
   nombre: string;
   grupo: GrupoMuscular;
+  subgrupo: string;
   peso_corporal: number;
   max_kg: number;
   max_reps: number;
@@ -465,7 +503,7 @@ export interface ResumenRecord {
 
 export function recordsPorEjercicio(db: SQLiteDatabase) {
   return db.getAllAsync<ResumenRecord>(
-    `SELECT e.id AS ejercicio_id, e.nombre, e.grupo, e.peso_corporal,
+    `SELECT e.id AS ejercicio_id, e.nombre, e.grupo, e.subgrupo, e.peso_corporal,
             MAX(s.kg) AS max_kg,
             MAX(s.reps) AS max_reps,
             MAX(CASE WHEN s.reps = 1 THEN s.kg WHEN s.reps > 1 THEN s.kg * (1 + s.reps / 30.0) ELSE 0 END) AS mejor_1rm,
@@ -473,14 +511,6 @@ export function recordsPorEjercicio(db: SQLiteDatabase) {
             MAX(se.fecha) AS ultima
        FROM serie s JOIN ejercicio e ON e.id = s.ejercicio_id JOIN sesion se ON se.id = s.sesion_id
       GROUP BY e.id ORDER BY MAX(se.fecha) DESC, e.nombre`
-  );
-}
-
-export function volumenPorSesion(db: SQLiteDatabase) {
-  return db.getAllAsync<{ id: number; fecha: string; volumen: number }>(
-    `SELECT se.id, se.fecha, COALESCE(SUM(s.kg * s.reps), 0) AS volumen
-       FROM sesion se LEFT JOIN serie s ON s.sesion_id = se.id
-      GROUP BY se.id ORDER BY se.fecha, se.id`
   );
 }
 
@@ -515,12 +545,11 @@ export async function obtenerFechaInicio(db: SQLiteDatabase): Promise<string> {
   return v || hoyISO();
 }
 
-export type SeccionProgreso = 'resumen' | 'calendario' | 'volumen' | 'records';
+export type SeccionProgreso = 'resumen' | 'calendario' | 'records';
 
 export interface VisibilidadProgreso {
   resumen: boolean;
   calendario: boolean;
-  volumen: boolean;
   records: boolean;
 }
 
@@ -529,7 +558,6 @@ export async function leerVisibilidadProgreso(db: SQLiteDatabase): Promise<Visib
   return {
     resumen: a.prog_resumen !== '0',
     calendario: a.prog_calendario !== '0',
-    volumen: a.prog_volumen !== '0',
     records: a.prog_records !== '0',
   };
 }

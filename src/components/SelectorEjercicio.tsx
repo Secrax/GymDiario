@@ -14,11 +14,12 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { GRUPOS, type GrupoMuscular, type TipoEjercicio } from '@/db/catalogo';
+import { GRUPOS, SUBGRUPOS, type GrupoMuscular, type TipoEjercicio } from '@/db/catalogo';
 import { crearEjercicio, listarEjercicios, type Ejercicio } from '@/db/repo';
 import { coincideBusqueda } from '@/utils/texto';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Chip, Entrada, Etiqueta, Fila, Texto } from './ui';
+import { FichaEjercicio } from './FichaEjercicio';
 
 export function SelectorEjercicio({
   visible,
@@ -32,35 +33,63 @@ export function SelectorEjercicio({
   excluidos?: number[];
 }) {
   const db = useSQLiteContext();
-  const { c } = useTema();
+  const { c, oscuro } = useTema();
   const insets = useSafeAreaInsets();
   const topInset =
     Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) : 12) + 12;
   const bottomInset = Math.max(insets.bottom, 16);
+  const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [lista, setLista] = useState<Ejercicio[]>([]);
   const [busqueda, setBusqueda] = useState('');
   const [grupo, setGrupo] = useState<GrupoMuscular | 'Todos'>('Todos');
+  const [subgrupo, setSubgrupo] = useState<string>('Todos');
+  const [ficha, setFicha] = useState<Ejercicio | null>(null);
+
   const [creando, setCreando] = useState(false);
   const [nuevoNombre, setNuevoNombre] = useState('');
   const [nuevoGrupo, setNuevoGrupo] = useState<GrupoMuscular>('Pecho');
+  const [nuevoSubgrupo, setNuevoSubgrupo] = useState<string>(SUBGRUPOS.Pecho[0]);
+  const [nuevoEnfoque, setNuevoEnfoque] = useState('');
   const [nuevoTipo, setNuevoTipo] = useState<TipoEjercicio>('compuesto');
   const [nuevoCorporal, setNuevoCorporal] = useState(false);
+  const [nuevoInstrucciones, setNuevoInstrucciones] = useState('');
+  const [nuevoCuidados, setNuevoCuidados] = useState('');
+  const [nuevoVariantes, setNuevoVariantes] = useState('');
 
   useEffect(() => {
     if (visible) {
       listarEjercicios(db).then(setLista);
       setBusqueda('');
       setCreando(false);
+      setFicha(null);
     }
   }, [visible, db]);
+
+  const seleccionarGrupo = (g: GrupoMuscular | 'Todos') => {
+    setGrupo(g);
+    setSubgrupo('Todos');
+  };
+
+  const cambiarNuevoGrupo = (g: GrupoMuscular) => {
+    setNuevoGrupo(g);
+    setNuevoSubgrupo(SUBGRUPOS[g][0] ?? '');
+  };
 
   const filtrados = useMemo(() => {
     return lista.filter((e) => {
       if (grupo !== 'Todos' && e.grupo !== grupo) return false;
-      return coincideBusqueda(busqueda, e.nombre, e.grupo, e.peso_corporal ? 'peso corporal' : '');
+      if (subgrupo !== 'Todos' && e.subgrupo !== subgrupo) return false;
+      return coincideBusqueda(
+        busqueda,
+        e.nombre,
+        e.grupo,
+        e.subgrupo,
+        e.enfoque,
+        e.peso_corporal ? 'peso corporal' : ''
+      );
     });
-  }, [lista, busqueda, grupo]);
+  }, [lista, busqueda, grupo, subgrupo]);
 
   const onCrear = async () => {
     const nombre = nuevoNombre.trim();
@@ -68,18 +97,36 @@ export function SelectorEjercicio({
       Alert.alert('Falta el nombre', 'Escribe un nombre para el ejercicio.');
       return;
     }
-    const id = await crearEjercicio(db, nombre, nuevoGrupo, nuevoTipo, nuevoCorporal);
+    const id = await crearEjercicio(db, {
+      nombre,
+      grupo: nuevoGrupo,
+      subgrupo: nuevoSubgrupo,
+      enfoque: nuevoEnfoque,
+      tipo: nuevoTipo,
+      pesoCorporal: nuevoCorporal,
+      instrucciones: nuevoInstrucciones,
+      cuidados: nuevoCuidados,
+      variantes: nuevoVariantes,
+    });
     const nuevo: Ejercicio = {
       id,
       nombre,
       grupo: nuevoGrupo,
+      subgrupo: nuevoSubgrupo,
+      enfoque: nuevoEnfoque.trim(),
       tipo: nuevoTipo,
       peso_corporal: nuevoCorporal ? 1 : 0,
-      instrucciones: '',
+      instrucciones: nuevoInstrucciones.trim(),
+      cuidados: nuevoCuidados.trim(),
+      variantes: nuevoVariantes.trim(),
       personalizado: 1,
       archivado: 0,
     };
     setNuevoNombre('');
+    setNuevoEnfoque('');
+    setNuevoInstrucciones('');
+    setNuevoCuidados('');
+    setNuevoVariantes('');
     setNuevoCorporal(false);
     setCreando(false);
     onElegir(nuevo);
@@ -97,7 +144,7 @@ export function SelectorEjercicio({
 
         {creando ? (
           <ScrollView
-            contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 20, gap: 14 }}
+            contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 24, gap: 14 }}
             keyboardShouldPersistTaps="handled"
           >
             <Entrada
@@ -109,16 +156,37 @@ export function SelectorEjercicio({
             />
 
             <View style={{ gap: 6 }}>
-              <Texto v="sec">Grupo muscular</Texto>
+              <Texto v="sec">Zona principal</Texto>
               <Fila style={{ flexWrap: 'wrap' }}>
                 {GRUPOS.map((g) => (
-                  <Chip key={g} texto={g} activo={nuevoGrupo === g} onPress={() => setNuevoGrupo(g)} />
+                  <Chip key={g} texto={g} activo={nuevoGrupo === g} onPress={() => cambiarNuevoGrupo(g)} />
                 ))}
               </Fila>
             </View>
 
             <View style={{ gap: 6 }}>
-              <Texto v="sec">Tipo (para futuras recomendaciones de sobrecarga)</Texto>
+              <Texto v="sec">Músculo concreto</Texto>
+              <Fila style={{ flexWrap: 'wrap' }}>
+                {(SUBGRUPOS[nuevoGrupo] ?? []).map((sg) => (
+                  <Chip
+                    key={sg}
+                    texto={sg}
+                    activo={nuevoSubgrupo === sg}
+                    onPress={() => setNuevoSubgrupo(sg)}
+                  />
+                ))}
+              </Fila>
+            </View>
+
+            <Entrada
+              etiqueta="Enfoque del trabajo (opcional)"
+              value={nuevoEnfoque}
+              onChangeText={setNuevoEnfoque}
+              placeholder="Ej: Estiramiento profundo de isquios"
+            />
+
+            <View style={{ gap: 6 }}>
+              <Texto v="sec">Tipo</Texto>
               <Fila>
                 <Chip
                   texto="Compuesto"
@@ -146,6 +214,36 @@ export function SelectorEjercicio({
               />
             </Fila>
 
+            <Entrada
+              etiqueta="Cómo realizarlo (opcional)"
+              value={nuevoInstrucciones}
+              onChangeText={setNuevoInstrucciones}
+              placeholder="Pasos clave para ejecutarlo bien..."
+              multiline
+              numberOfLines={3}
+              style={{ minHeight: 72, textAlignVertical: 'top' }}
+            />
+
+            <Entrada
+              etiqueta="Cuidados y errores comunes (opcional)"
+              value={nuevoCuidados}
+              onChangeText={setNuevoCuidados}
+              placeholder="Postura, lesiones a evitar..."
+              multiline
+              numberOfLines={2}
+              style={{ minHeight: 60, textAlignVertical: 'top' }}
+            />
+
+            <Entrada
+              etiqueta="Variantes y agarres (opcional)"
+              value={nuevoVariantes}
+              onChangeText={setNuevoVariantes}
+              placeholder="Prono, supino, inclinación..."
+              multiline
+              numberOfLines={2}
+              style={{ minHeight: 60, textAlignVertical: 'top' }}
+            />
+
             <Fila style={{ marginTop: 8 }}>
               <Boton titulo="Volver" tipo="secundario" onPress={() => setCreando(false)} style={{ flex: 1 }} />
               <Boton titulo="Crear y agregar" onPress={onCrear} style={{ flex: 1 }} />
@@ -153,28 +251,47 @@ export function SelectorEjercicio({
           </ScrollView>
         ) : (
           <>
-            <View style={{ paddingHorizontal: 16, gap: 10, marginBottom: 8 }}>
+            <View style={{ paddingHorizontal: 16, gap: 8, marginBottom: 8 }}>
               <Entrada
                 value={busqueda}
                 onChangeText={setBusqueda}
-                placeholder="Buscar sin tildes ni orden (ej: press pallof)..."
+                placeholder="Buscar ejercicio o músculo (ej: isquios, press pallof)..."
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
-                <Chip texto="Todos" activo={grupo === 'Todos'} onPress={() => setGrupo('Todos')} />
+                <Chip texto="Todos" activo={grupo === 'Todos'} onPress={() => seleccionarGrupo('Todos')} />
                 {GRUPOS.map((g) => (
-                  <Chip key={g} texto={g} activo={grupo === g} onPress={() => setGrupo(g)} />
+                  <Chip key={g} texto={g} activo={grupo === g} onPress={() => seleccionarGrupo(g)} />
                 ))}
               </ScrollView>
-              <Boton
-                titulo="Crear ejercicio nuevo"
-                icono="add-circle-outline"
-                tipo="secundario"
-                compacto
-                onPress={() => {
-                  setNuevoNombre(busqueda.trim());
-                  setCreando(true);
-                }}
-              />
+              {grupo !== 'Todos' && (
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                  <Chip
+                    texto={`Todo ${grupo}`}
+                    activo={subgrupo === 'Todos'}
+                    onPress={() => setSubgrupo('Todos')}
+                  />
+                  {(SUBGRUPOS[grupo] ?? []).map((sg) => (
+                    <Chip key={sg} texto={sg} activo={subgrupo === sg} onPress={() => setSubgrupo(sg)} />
+                  ))}
+                </ScrollView>
+              )}
+              <Fila style={{ justifyContent: 'space-between' }}>
+                <Texto v="pequeno">Toca para agregar · Toca (i) para ver técnica</Texto>
+                <Boton
+                  titulo="Nuevo"
+                  icono="add"
+                  tipo="secundario"
+                  compacto
+                  onPress={() => {
+                    setNuevoNombre(busqueda.trim());
+                    if (grupo !== 'Todos') {
+                      setNuevoGrupo(grupo);
+                      setNuevoSubgrupo(subgrupo !== 'Todos' ? subgrupo : SUBGRUPOS[grupo][0] ?? '');
+                    }
+                    setCreando(true);
+                  }}
+                />
+              </Fila>
             </View>
 
             <FlatList
@@ -201,17 +318,31 @@ export function SelectorEjercicio({
                         <Texto negrita>{item.nombre}</Texto>
                         <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                           <Etiqueta texto={item.grupo} />
+                          {item.subgrupo ? <Etiqueta texto={item.subgrupo} color={colorSub} /> : null}
                           <Texto v="pequeno">{item.tipo === 'compuesto' ? 'Compuesto' : 'Aislamiento'}</Texto>
                           {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
                         </Fila>
                       </View>
-                      {yaEsta ? (
-                        <Texto v="pequeno" color={c.acento}>
-                          Agregado
-                        </Texto>
-                      ) : (
-                        <Ionicons name="add" size={22} color={c.acento} />
-                      )}
+                      <Fila gap={4}>
+                        <Pressable
+                          onPress={(e) => {
+                            e.stopPropagation();
+                            setFicha(item);
+                          }}
+                          hitSlop={10}
+                          accessibilityLabel={`Ver guía de ${item.nombre}`}
+                          style={{ padding: 6 }}
+                        >
+                          <Ionicons name="information-circle-outline" size={23} color={c.acento} />
+                        </Pressable>
+                        {yaEsta ? (
+                          <Texto v="pequeno" color={c.acento}>
+                            Listo
+                          </Texto>
+                        ) : (
+                          <Ionicons name="add" size={22} color={c.acento} />
+                        )}
+                      </Fila>
                     </Fila>
                   </Pressable>
                 );
@@ -219,6 +350,20 @@ export function SelectorEjercicio({
             />
           </>
         )}
+
+        <FichaEjercicio
+          ejercicio={ficha}
+          onCerrar={() => setFicha(null)}
+          onAgregar={
+            ficha
+              ? () => {
+                  const elegido = ficha;
+                  setFicha(null);
+                  onElegir(elegido);
+                }
+              : undefined
+          }
+        />
       </View>
     </Modal>
   );
