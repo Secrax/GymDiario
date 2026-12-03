@@ -1,11 +1,12 @@
-import { Suspense } from 'react';
-import { ActivityIndicator, View } from 'react-native';
+import { Suspense, useEffect, useRef } from 'react';
+import { ActivityIndicator, Alert, Linking, View } from 'react-native';
 import { SQLiteProvider } from 'expo-sqlite';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import { StatusBar } from 'expo-status-bar';
 import * as SystemUI from 'expo-system-ui';
 import { DB_NAME, migrarDb } from '@/db/schema';
 import { TemaProvider, useTema } from '@/theme/TemaContext';
+import { buscarActualizacion, descargarEInstalarApk } from '@/services/actualizacion';
 
 function Cargando() {
   return (
@@ -17,7 +18,58 @@ function Cargando() {
 
 function Navegacion() {
   const { c, oscuro, f } = useTema();
-  SystemUI.setBackgroundColorAsync(c.fondo).catch(() => {});
+  const revisoInicio = useRef(false);
+
+  useEffect(() => {
+    SystemUI.setBackgroundColorAsync(c.fondo).catch(() => {});
+  }, [c.fondo]);
+
+  // Revisión automática y silenciosa de actualizaciones al abrir la app
+  useEffect(() => {
+    if (revisoInicio.current) return;
+    revisoInicio.current = true;
+
+    buscarActualizacion()
+      .then((info) => {
+        if (!info.hayNueva) return;
+        if (!info.urlApk) {
+          Alert.alert(
+            `Nueva versión v${info.versionRemota}`,
+            'Hay una nueva versión disponible. ¿Quieres verla en GitHub?',
+            [
+              { text: 'Más tarde', style: 'cancel' },
+              { text: 'Abrir', onPress: () => Linking.openURL(info.urlRelease) },
+            ]
+          );
+          return;
+        }
+        const urlApk = info.urlApk;
+        Alert.alert(
+          `Nueva versión v${info.versionRemota}`,
+          `${info.notas ? `${info.notas}\n\n` : ''}¿Quieres descargar e instalar la actualización ahora?`,
+          [
+            { text: 'Más tarde', style: 'cancel' },
+            {
+              text: 'Actualizar',
+              onPress: async () => {
+                try {
+                  await descargarEInstalarApk(urlApk, info.versionRemota);
+                } catch (e) {
+                  Alert.alert(
+                    'Error al actualizar',
+                    e instanceof Error ? e.message : 'No se pudo descargar o abrir el instalador.'
+                  );
+                }
+              },
+            },
+          ]
+        );
+      })
+      .catch(() => {
+        // Sin conexión o error silencioso al iniciar
+      });
+  }, []);
+
   const base = oscuro ? DarkTheme : DefaultTheme;
   const navTheme = {
     ...base,

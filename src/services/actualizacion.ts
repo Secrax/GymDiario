@@ -41,7 +41,7 @@ export async function buscarActualizacion(): Promise<InfoActualizacion> {
       hayNueva: false,
       versionActual: actual,
       versionRemota: actual,
-      notas: 'Aún no hay versiones publicadas en GitHub Releases.',
+      notas: '',
       urlApk: null,
       urlRelease: `https://github.com/${REPO}/releases`,
     };

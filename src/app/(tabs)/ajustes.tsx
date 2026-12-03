@@ -107,7 +107,7 @@ export default function AjustesScreen() {
       if (!info.hayNueva) {
         Alert.alert(
           'Estás al día',
-          `Tienes la versión v${info.versionActual}.\n${info.notas ? `\n${info.notas}` : ''}`
+          `Tienes la última versión disponible (v${info.versionActual}).`
         );
         return;
       }
