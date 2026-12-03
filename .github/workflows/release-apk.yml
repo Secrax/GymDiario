@@ -19,7 +19,7 @@ jobs:
       - name: Configurar Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: '22'
+          node-version: '24'
           cache: 'npm'
 
       - name: Configurar Java 21
@@ -28,8 +28,10 @@ jobs:
           distribution: 'temurin'
           java-version: '21'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
+      - name: Aceptar licencias de Android SDK
+        run: |
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          yes | "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" --licenses > /dev/null || true
 
       - name: Instalar dependencias
         run: npm ci
@@ -52,7 +54,9 @@ jobs:
           GYMDIARIO_KEYSTORE_PASSWORD: ${{ secrets.GYMDIARIO_KEYSTORE_PASSWORD }}
           GYMDIARIO_KEY_ALIAS: ${{ secrets.GYMDIARIO_KEY_ALIAS }}
           GYMDIARIO_KEY_PASSWORD: ${{ secrets.GYMDIARIO_KEY_PASSWORD }}
-        run: ./gradlew assembleRelease
+        run: |
+          chmod +x gradlew
+          ./gradlew assembleRelease
 
       - name: Renombrar APK
         id: meta
