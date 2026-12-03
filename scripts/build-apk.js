@@ -1,5 +1,6 @@
 const { execSync } = require('child_process');
 const fs = require('fs');
+const os = require('os');
 const path = require('path');
 
 const root = path.resolve(__dirname, '..');
@@ -49,21 +50,22 @@ const run = (cmd, cwd = root) => {
 run('npx expo prebuild --platform android --no-install');
 
 // En Windows, CMake/Ninja falla si la ruta del proyecto supera los 260 caracteres.
-// Mapeamos temporalmente una letra de unidad corta (ej. Z:) con `subst`.
+// Creamos un junction temporal corto en %USERPROFILE%\.gd (sin permisos de admin).
 let workRoot = root;
-let driveSubst = null;
-if (process.platform === 'win32' && root.length > 25) {
-  for (const letra of ['Z', 'Y', 'X', 'W', 'V', 'G']) {
-    if (!fs.existsSync(`${letra}:\\`)) {
-      try {
-        execSync(`subst ${letra}: "${root}"`, { stdio: 'ignore' });
-        driveSubst = `${letra}:`;
-        workRoot = `${letra}:\\`;
-        console.log(`Usando unidad temporal ${driveSubst} para evitar límite de rutas de Windows.`);
-        break;
-      } catch {
-        // probar siguiente letra
+let junction = null;
+if (process.platform === 'win32' && root.length > 35) {
+  const candidato = path.join(os.homedir(), '.gd');
+  if (candidato.length < root.length - 10) {
+    try {
+      if (fs.existsSync(candidato)) {
+        execSync(`cmd /c rmdir "${candidato}"`, { stdio: 'ignore' });
       }
+      execSync(`cmd /c mklink /J "${candidato}" "${root}"`, { stdio: 'ignore' });
+      junction = candidato;
+      workRoot = candidato;
+      console.log(`Usando ruta corta temporal ${junction} para evitar límite de 260 caracteres.`);
+    } catch {
+      // continuar con la ruta original
     }
   }
 }
@@ -81,11 +83,11 @@ try {
 
   console.log(`\nAPK generado en: ${apkDest}`);
 } finally {
-  if (driveSubst) {
+  if (junction) {
     try {
-      execSync(`subst ${driveSubst} /D`, { stdio: 'ignore' });
+      execSync(`cmd /c rmdir "${junction}"`, { stdio: 'ignore' });
     } catch {
-      // ignorar si ya fue desmontada
+      // ignorar si ya fue eliminada
     }
   }
 }
