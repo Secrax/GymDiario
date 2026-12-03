@@ -1,6 +1,6 @@
-import { useCallback, useEffect, useState } from 'react';
-import { Alert, Modal, Pressable, StyleSheet, Switch, View } from 'react-native';
-import { Stack, router, useLocalSearchParams } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
   agregarARutina,
@@ -9,11 +9,14 @@ import {
   guardarDia,
   listarRutinaDia,
   obtenerDia,
+  parseSeriesDetalle,
   reordenarRutina,
   type Ejercicio,
   type RutinaEjercicio,
+  type SerieInput,
 } from '@/db/repo';
 import { DIAS } from '@/utils/fecha';
+import { formatoKg, formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import {
   Boton,
@@ -28,19 +31,25 @@ import {
 } from '@/components/ui';
 import { SelectorEjercicio } from '@/components/SelectorEjercicio';
 
+interface SerieEdit {
+  kg: string;
+  reps: string;
+}
+
 export default function DiaRutinaScreen() {
   const { dia: diaParam } = useLocalSearchParams<{ dia: string }>();
   const diaNum = Math.max(1, Math.min(7, Number(diaParam) || 1));
   const db = useSQLiteContext();
-  const { c } = useTema();
+  const { c, f } = useTema();
 
   const [nombre, setNombre] = useState('');
   const [activo, setActivo] = useState(false);
   const [ejercicios, setEjercicios] = useState<RutinaEjercicio[]>([]);
   const [modalAgregar, setModalAgregar] = useState(false);
+
   const [editando, setEditando] = useState<RutinaEjercicio | null>(null);
-  const [edSeries, setEdSeries] = useState('3');
-  const [edReps, setEdReps] = useState('10');
+  const [edSeries, setEdSeries] = useState<SerieEdit[]>([]);
+  const [edRepsObj, setEdRepsObj] = useState('10');
   const [edNotas, setEdNotas] = useState('');
 
   const cargar = useCallback(async () => {
@@ -52,9 +61,11 @@ export default function DiaRutinaScreen() {
     setEjercicios(lista);
   }, [db, diaNum]);
 
-  useEffect(() => {
-    cargar();
-  }, [cargar]);
+  useFocusEffect(
+    useCallback(() => {
+      cargar();
+    }, [cargar])
+  );
 
   const onGuardarCabecera = async (nuevoNombre: string, nuevoActivo: boolean) => {
     setNombre(nuevoNombre);
@@ -64,7 +75,7 @@ export default function DiaRutinaScreen() {
 
   const onAgregarEjercicio = async (ej: Ejercicio) => {
     setModalAgregar(false);
-    await agregarARutina(db, diaNum, ej.id, 3, '10');
+    await agregarARutina(db, diaNum, ej.id, 3, '10', ej.peso_corporal ? 0 : null);
     if (!activo) {
       await guardarDia(db, diaNum, nombre, true);
       setActivo(true);
@@ -101,15 +112,77 @@ export default function DiaRutinaScreen() {
 
   const abrirEdicion = (item: RutinaEjercicio) => {
     setEditando(item);
-    setEdSeries(String(item.series_obj));
-    setEdReps(item.reps_obj);
+    setEdRepsObj(item.reps_obj);
     setEdNotas(item.notas);
+    const guardadas = parseSeriesDetalle(item.series_detalle);
+    if (guardadas.length > 0) {
+      setEdSeries(
+        guardadas.map((s) => ({
+          kg: item.peso_corporal && s.kg === 0 ? '' : numATexto(s.kg),
+          reps: String(s.reps),
+        }))
+      );
+    } else {
+      const n = Math.max(1, item.series_obj);
+      const repBase = String(parseInt(item.reps_obj, 10) || 10);
+      const kgBase =
+        item.kg_obj !== null && !(item.peso_corporal && item.kg_obj === 0)
+          ? numATexto(item.kg_obj)
+          : '';
+      setEdSeries(Array.from({ length: n }, () => ({ kg: kgBase, reps: repBase })));
+    }
+  };
+
+  const cambiarSerieEd = (idx: number, campo: 'kg' | 'reps', valor: string) => {
+    setEdSeries((prev) => prev.map((s, i) => (i === idx ? { ...s, [campo]: valor } : s)));
+  };
+
+  const agregarSerieEd = () => {
+    setEdSeries((prev) => {
+      const ult = prev[prev.length - 1];
+      return [...prev, { kg: ult?.kg ?? '', reps: ult?.reps ?? '10' }];
+    });
+  };
+
+  const quitarSerieEd = (idx: number) => {
+    setEdSeries((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
   };
 
   const guardarEdicion = async () => {
     if (!editando) return;
-    const s = Math.max(1, parseInt(edSeries, 10) || 3);
-    await editarRutinaEjercicio(db, editando.id, s, edReps.trim() || '10', edNotas.trim());
+    const esCorp = editando.peso_corporal === 1;
+    const detalle: SerieInput[] = [];
+    let tieneAlgunPeso = false;
+
+    for (const s of edSeries) {
+      const reps = parseInt(s.reps.trim(), 10);
+      const kgRaw = s.kg.trim();
+      const kg = kgRaw === '' ? 0 : parseNum(kgRaw);
+      if (kgRaw !== '' && !Number.isNaN(kg)) tieneAlgunPeso = true;
+      if (!Number.isNaN(reps) && reps > 0 && !Number.isNaN(kg) && kg >= 0) {
+        detalle.push({ kg, reps });
+      }
+    }
+
+    const numSeries = Math.max(1, edSeries.length);
+    const maxKg = detalle.length > 0 && (tieneAlgunPeso || esCorp) ? Math.max(...detalle.map((d) => d.kg)) : null;
+
+    let repsResumen = edRepsObj.trim() || '10';
+    if (detalle.length > 0) {
+      const minR = Math.min(...detalle.map((d) => d.reps));
+      const maxR = Math.max(...detalle.map((d) => d.reps));
+      repsResumen = minR === maxR ? String(minR) : `${minR}-${maxR}`;
+    }
+
+    await editarRutinaEjercicio(
+      db,
+      editando.id,
+      numSeries,
+      repsResumen,
+      edNotas.trim(),
+      maxKg,
+      tieneAlgunPeso || esCorp ? detalle : []
+    );
     setEditando(null);
     cargar();
   };
@@ -145,46 +218,62 @@ export default function DiaRutinaScreen() {
           <Vacio
             icono="barbell-outline"
             titulo="Sin ejercicios aún"
-            texto="Agrega ejercicios para armar la rutina de este día."
+            texto="Agrega ejercicios para armar la rutina de este día. Puedes definir sus pesos y se actualizarán solos al entrenar."
           />
         ) : (
-          ejercicios.map((item, idx) => (
-            <Tarjeta key={item.id} onPress={() => abrirEdicion(item)} style={{ gap: 6 }}>
-              <Fila style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
-                <View style={{ flex: 1, gap: 4 }}>
-                  <Texto negrita>{item.nombre}</Texto>
-                  <Fila gap={6}>
-                    <Etiqueta texto={item.grupo} />
-                    <Texto v="sec">
-                      {item.series_obj} series × {item.reps_obj} reps
-                    </Texto>
-                  </Fila>
-                  {item.notas ? <Texto v="pequeno">{item.notas}</Texto> : null}
-                </View>
+          ejercicios.map((item, idx) => {
+            const detalle = parseSeriesDetalle(item.series_detalle);
+            return (
+              <Tarjeta key={item.id} onPress={() => abrirEdicion(item)} style={{ gap: 6 }}>
+                <Fila style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                  <View style={{ flex: 1, gap: 4 }}>
+                    <Texto negrita>{item.nombre}</Texto>
+                    <Fila gap={6} style={{ flexWrap: 'wrap' }}>
+                      <Etiqueta texto={item.grupo} />
+                      {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
+                      <Texto v="sec">
+                        {item.series_obj} series × {item.reps_obj} reps
+                      </Texto>
+                    </Fila>
+                    {detalle.length > 0 ? (
+                      <Texto v="pequeno" color={c.acento}>
+                        Series guardadas:{' '}
+                        {detalle.map((s) => formatoSerieCorta(s.kg, s.reps, item.peso_corporal)).join(', ')}
+                      </Texto>
+                    ) : item.kg_obj !== null && item.kg_obj > 0 ? (
+                      <Texto v="pequeno" color={c.acento}>
+                        Peso base: {item.peso_corporal ? `+${formatoKg(item.kg_obj)}` : formatoKg(item.kg_obj)}
+                      </Texto>
+                    ) : (
+                      <Texto v="pequeno">Toca para definir pesos y series</Texto>
+                    )}
+                    {item.notas ? <Texto v="pequeno">{item.notas}</Texto> : null}
+                  </View>
 
-                <Fila gap={0}>
-                  <BotonIcono
-                    icono="chevron-up"
-                    etiqueta="Subir"
-                    onPress={() => mover(idx, -1)}
-                    color={idx === 0 ? c.borde : c.textoSec}
-                  />
-                  <BotonIcono
-                    icono="chevron-down"
-                    etiqueta="Bajar"
-                    onPress={() => mover(idx, 1)}
-                    color={idx === ejercicios.length - 1 ? c.borde : c.textoSec}
-                  />
-                  <BotonIcono
-                    icono="trash-outline"
-                    etiqueta="Quitar"
-                    color={c.peligro}
-                    onPress={() => onEliminar(item)}
-                  />
+                  <Fila gap={0}>
+                    <BotonIcono
+                      icono="chevron-up"
+                      etiqueta="Subir"
+                      onPress={() => mover(idx, -1)}
+                      color={idx === 0 ? c.borde : c.textoSec}
+                    />
+                    <BotonIcono
+                      icono="chevron-down"
+                      etiqueta="Bajar"
+                      onPress={() => mover(idx, 1)}
+                      color={idx === ejercicios.length - 1 ? c.borde : c.textoSec}
+                    />
+                    <BotonIcono
+                      icono="trash-outline"
+                      etiqueta="Quitar"
+                      color={c.peligro}
+                      onPress={() => onEliminar(item)}
+                    />
+                  </Fila>
                 </Fila>
-              </Fila>
-            </Tarjeta>
-          ))
+              </Tarjeta>
+            );
+          })
         )}
 
         {ejercicios.length > 0 && (
@@ -219,36 +308,99 @@ export default function DiaRutinaScreen() {
                 backgroundColor: c.superficie,
                 borderRadius: 16,
                 padding: 18,
+                maxHeight: '85%',
                 gap: 12,
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: c.borde,
               }}
             >
               <Texto v="subtitulo">{editando?.nombre}</Texto>
-              <Fila>
-                <View style={{ flex: 1 }}>
-                  <Entrada
-                    etiqueta="Series objetivo"
-                    value={edSeries}
-                    onChangeText={setEdSeries}
-                    keyboardType="number-pad"
-                  />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Entrada
-                    etiqueta="Reps objetivo"
-                    value={edReps}
-                    onChangeText={setEdReps}
-                    placeholder="Ej: 8-12"
-                  />
-                </View>
-              </Fila>
-              <Entrada
-                etiqueta="Notas (opcional)"
-                value={edNotas}
-                onChangeText={setEdNotas}
-                placeholder="Ej: Descanso 2 min, agarre neutro..."
-              />
+              <Texto v="pequeno">
+                {editando?.peso_corporal
+                  ? 'Ejercicio de peso corporal: deja el peso vacío si es solo tu cuerpo, o anota los kg de lastre extra.'
+                  : 'Define tus series, kg y repeticiones actuales. Se actualizarán solos cada vez que entrenes.'}
+              </Texto>
+
+              <ScrollView contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
+                <Fila style={{ paddingHorizontal: 4 }}>
+                  <Texto v="pequeno" style={{ width: 28 }}>
+                    #
+                  </Texto>
+                  <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
+                    {editando?.peso_corporal ? '+ Lastre (kg)' : 'Kilogramos'}
+                  </Texto>
+                  <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
+                    Reps
+                  </Texto>
+                  <View style={{ width: 32 }} />
+                </Fila>
+
+                {edSeries.map((s, i) => (
+                  <Fila key={i} gap={6}>
+                    <Texto negrita style={{ width: 28, textAlign: 'center' }}>
+                      {i + 1}
+                    </Texto>
+                    <TextInput
+                      value={s.kg}
+                      onChangeText={(v) => cambiarSerieEd(i, 'kg', v)}
+                      keyboardType="decimal-pad"
+                      placeholder={editando?.peso_corporal ? 'Corporal' : '0'}
+                      placeholderTextColor={c.textoSec}
+                      style={{
+                        flex: 1,
+                        backgroundColor: c.superficie2,
+                        color: c.texto,
+                        borderRadius: 10,
+                        paddingVertical: 8,
+                        paddingHorizontal: 8,
+                        textAlign: 'center',
+                        fontSize: f(14),
+                        fontWeight: '600',
+                      }}
+                    />
+                    <TextInput
+                      value={s.reps}
+                      onChangeText={(v) => cambiarSerieEd(i, 'reps', v)}
+                      keyboardType="number-pad"
+                      placeholder="10"
+                      placeholderTextColor={c.textoSec}
+                      style={{
+                        flex: 1,
+                        backgroundColor: c.superficie2,
+                        color: c.texto,
+                        borderRadius: 10,
+                        paddingVertical: 8,
+                        paddingHorizontal: 8,
+                        textAlign: 'center',
+                        fontSize: f(14),
+                        fontWeight: '600',
+                      }}
+                    />
+                    <BotonIcono
+                      icono="close-circle-outline"
+                      etiqueta="Quitar serie"
+                      tam={18}
+                      onPress={() => quitarSerieEd(i)}
+                    />
+                  </Fila>
+                ))}
+
+                <Boton
+                  titulo="Agregar serie"
+                  icono="add"
+                  tipo="secundario"
+                  compacto
+                  onPress={agregarSerieEd}
+                />
+
+                <Entrada
+                  etiqueta="Notas (opcional)"
+                  value={edNotas}
+                  onChangeText={setEdNotas}
+                  placeholder="Ej: Descanso 2 min, agarre neutro..."
+                />
+              </ScrollView>
+
               <Fila style={{ justifyContent: 'flex-end', marginTop: 4 }}>
                 <Boton titulo="Cancelar" tipo="secundario" compacto onPress={() => setEditando(null)} />
                 <Boton titulo="Guardar" compacto onPress={guardarEdicion} />

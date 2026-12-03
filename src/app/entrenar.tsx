@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Alert, TextInput, View } from 'react-native';
+import { Alert, Switch, TextInput, View } from 'react-native';
 import { Stack, router, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
@@ -7,12 +7,13 @@ import {
   listarRutinaDia,
   obtenerDia,
   obtenerSesion,
+  parseSeriesDetalle,
   seriesDeSesion,
   ultimasSeries,
   type Ejercicio,
 } from '@/db/repo';
 import { DIAS, fechaCorta, hoyISO } from '@/utils/fecha';
-import { formatoKg, numATexto, parseNum } from '@/utils/numeros';
+import { formatoKg, formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import {
   Boton,
@@ -37,6 +38,8 @@ interface EjercicioForm {
   ejercicioId: number;
   nombre: string;
   grupo: string;
+  pesoCorporal: boolean;
+  usaLastre: boolean;
   objetivo?: string;
   anterior?: string | null;
   series: SerieForm[];
@@ -79,21 +82,28 @@ export default function EntrenarScreen() {
 
         const mapa = new Map<number, EjercicioForm>();
         for (const s of sers) {
+          const esCorp = s.peso_corporal === 1;
           if (!mapa.has(s.ejercicio_id)) {
             const ult = await ultimasSeries(db, s.ejercicio_id, sesionIdParam);
             mapa.set(s.ejercicio_id, {
               ejercicioId: s.ejercicio_id,
               nombre: s.nombre,
               grupo: s.grupo,
+              pesoCorporal: esCorp,
+              usaLastre: false,
               anterior: ult
                 ? `${fechaCorta(ult.fecha)}: ${ult.series
-                    .map((x) => `${numATexto(x.kg)}×${x.reps}`)
+                    .map((x) => formatoSerieCorta(x.kg, x.reps, esCorp))
                     .join(', ')}`
                 : null,
               series: [],
             });
           }
-          mapa.get(s.ejercicio_id)!.series.push(nuevaSerie(numATexto(s.kg), String(s.reps)));
+          const entry = mapa.get(s.ejercicio_id)!;
+          if (esCorp && s.kg > 0) entry.usaLastre = true;
+          entry.series.push(
+            nuevaSerie(esCorp && s.kg === 0 ? '' : numATexto(s.kg), String(s.reps))
+          );
         }
         setEjercicios(Array.from(mapa.values()));
       } else if (diaParam) {
@@ -104,23 +114,38 @@ export default function EntrenarScreen() {
 
         const lista: EjercicioForm[] = [];
         for (const r of rut) {
+          const esCorp = r.peso_corporal === 1;
           const ult = await ultimasSeries(db, r.ejercicio_id);
-          const count = Math.max(1, r.series_obj);
+          const detalleRutina = parseSeriesDetalle(r.series_detalle);
+          // Prioridad de prellenado: series guardadas en rutina (actualizadas con el progreso) -> última sesión -> peso/reps base
+          const fuente = detalleRutina.length > 0 ? detalleRutina : ult?.series ?? [];
+          const count = Math.max(1, fuente.length || r.series_obj);
+          const usaLastre = esCorp && fuente.some((x) => x.kg > 0);
+          const repBase = String(parseInt(r.reps_obj, 10) || '');
+          const kgBase = r.kg_obj !== null && !(esCorp && r.kg_obj === 0) ? numATexto(r.kg_obj) : '';
+
           const seriesInit: SerieForm[] = [];
           for (let i = 0; i < count; i++) {
-            const prev = ult?.series[i];
-            seriesInit.push(
-              nuevaSerie(prev ? numATexto(prev.kg) : '', prev ? String(prev.reps) : '')
-            );
+            const prev = fuente[i];
+            if (prev) {
+              seriesInit.push(
+                nuevaSerie(esCorp && prev.kg === 0 ? '' : numATexto(prev.kg), String(prev.reps))
+              );
+            } else {
+              seriesInit.push(nuevaSerie(kgBase, repBase));
+            }
           }
+
           lista.push({
             ejercicioId: r.ejercicio_id,
             nombre: r.nombre,
             grupo: r.grupo,
+            pesoCorporal: esCorp,
+            usaLastre: usaLastre || (esCorp && (r.kg_obj ?? 0) > 0),
             objetivo: `${r.series_obj}×${r.reps_obj}`,
             anterior: ult
               ? `${fechaCorta(ult.fecha)}: ${ult.series
-                  .map((x) => `${numATexto(x.kg)}×${x.reps}`)
+                  .map((x) => formatoSerieCorta(x.kg, x.reps, esCorp))
                   .join(', ')}`
               : null,
             series: seriesInit,
@@ -141,24 +166,28 @@ export default function EntrenarScreen() {
 
   const agregarEjercicio = async (ej: Ejercicio) => {
     setModalEj(false);
+    const esCorp = ej.peso_corporal === 1;
     const ult = await ultimasSeries(db, ej.id, sesionIdParam);
-    const prev0 = ult?.series[0];
+    const usaLastre = esCorp && !!ult?.series.some((x) => x.kg > 0);
+    const seriesInit =
+      ult && ult.series.length > 0
+        ? ult.series.map((x) => nuevaSerie(esCorp && x.kg === 0 ? '' : numATexto(x.kg), String(x.reps)))
+        : [nuevaSerie(), nuevaSerie(), nuevaSerie()];
+
     setEjercicios((prev) => [
       ...prev,
       {
         ejercicioId: ej.id,
         nombre: ej.nombre,
         grupo: ej.grupo,
+        pesoCorporal: esCorp,
+        usaLastre,
         anterior: ult
           ? `${fechaCorta(ult.fecha)}: ${ult.series
-              .map((x) => `${numATexto(x.kg)}×${x.reps}`)
+              .map((x) => formatoSerieCorta(x.kg, x.reps, esCorp))
               .join(', ')}`
           : null,
-        series: [
-          nuevaSerie(prev0 ? numATexto(prev0.kg) : '', prev0 ? String(prev0.reps) : ''),
-          nuevaSerie(),
-          nuevaSerie(),
-        ],
+        series: seriesInit,
       },
     ]);
   };
@@ -173,6 +202,19 @@ export default function EntrenarScreen() {
               series: ej.series.map((s, j) => (j === sIdx ? { ...s, [campo]: valor } : s)),
             }
       )
+    );
+  };
+
+  const toggleLastre = (ejIdx: number, activo: boolean) => {
+    setEjercicios((prev) =>
+      prev.map((ej, i) => {
+        if (i !== ejIdx) return ej;
+        return {
+          ...ej,
+          usaLastre: activo,
+          series: activo ? ej.series : ej.series.map((s) => ({ ...s, kg: '' })),
+        };
+      })
     );
   };
 
@@ -210,10 +252,14 @@ export default function EntrenarScreen() {
       .map((ej) => ({
         ejercicioId: ej.ejercicioId,
         series: ej.series
-          .map((s) => ({
-            kg: parseNum(s.kg),
-            reps: parseInt(s.reps.trim(), 10),
-          }))
+          .map((s) => {
+            const reps = parseInt(s.reps.trim(), 10);
+            const kgTexto = s.kg.trim();
+            // Para ejercicios de peso corporal, dejar el campo vacío o desactivado significa 0 kg extra (solo cuerpo)
+            const kg =
+              ej.pesoCorporal && (!ej.usaLastre || kgTexto === '') ? 0 : parseNum(kgTexto);
+            return { kg, reps };
+          })
           .filter((s) => !Number.isNaN(s.reps) && s.reps > 0 && !Number.isNaN(s.kg) && s.kg >= 0),
       }))
       .filter((ej) => ej.series.length > 0);
@@ -221,7 +267,7 @@ export default function EntrenarScreen() {
     if (ejerciciosValidos.length === 0) {
       Alert.alert(
         'Sin series registradas',
-        'Anota al menos una serie con kilogramos (puede ser 0 si es peso corporal) y repeticiones.'
+        'Anota al menos una serie válida con repeticiones (y kilogramos si corresponde).'
       );
       return;
     }
@@ -235,6 +281,7 @@ export default function EntrenarScreen() {
         nombre: nombre.trim() || 'Entrenamiento',
         notas: notas.trim(),
         ejercicios: ejerciciosValidos,
+        actualizarRutina: true,
       });
       router.back();
     } catch (e) {
@@ -249,8 +296,9 @@ export default function EntrenarScreen() {
   let seriesCompletas = 0;
   for (const ej of ejercicios) {
     for (const s of ej.series) {
-      const kg = parseNum(s.kg);
       const reps = parseInt(s.reps.trim(), 10);
+      const kgTexto = s.kg.trim();
+      const kg = ej.pesoCorporal && (!ej.usaLastre || kgTexto === '') ? 0 : parseNum(kgTexto);
       if (!Number.isNaN(kg) && kg >= 0 && !Number.isNaN(reps) && reps > 0) {
         volumenTotal += kg * reps;
         seriesCompletas++;
@@ -297,13 +345,14 @@ export default function EntrenarScreen() {
               <Fila style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
                 <View style={{ flex: 1, gap: 4 }}>
                   <Texto v="subtitulo">{ej.nombre}</Texto>
-                  <Fila gap={6}>
+                  <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                     <Etiqueta texto={ej.grupo} />
+                    {ej.pesoCorporal && <Etiqueta texto="Peso corporal" color={c.exito} />}
                     {ej.objetivo ? <Texto v="pequeno">Obj: {ej.objetivo}</Texto> : null}
                   </Fila>
                   {ej.anterior ? (
                     <Texto v="pequeno" color={c.acento}>
-                      Última vez: {ej.anterior}
+                      Última vez ({ej.anterior})
                     </Texto>
                   ) : null}
                 </View>
@@ -315,13 +364,35 @@ export default function EntrenarScreen() {
                 />
               </Fila>
 
+              {ej.pesoCorporal && (
+                <Fila
+                  style={{
+                    justifyContent: 'space-between',
+                    backgroundColor: c.superficie2,
+                    borderRadius: 10,
+                    paddingHorizontal: 10,
+                    paddingVertical: 6,
+                  }}
+                >
+                  <Texto v="pequeno">Agregar peso extra (lastre en kg)</Texto>
+                  <Switch
+                    value={ej.usaLastre}
+                    onValueChange={(v) => toggleLastre(ejIdx, v)}
+                    trackColor={{ false: c.borde, true: c.acentoSuave }}
+                    thumbColor={ej.usaLastre ? c.acento : c.textoSec}
+                  />
+                </Fila>
+              )}
+
               <Fila style={{ paddingHorizontal: 4 }}>
                 <Texto v="pequeno" style={{ width: 34 }}>
                   Serie
                 </Texto>
-                <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
-                  Kilogramos (kg)
-                </Texto>
+                {(!ej.pesoCorporal || ej.usaLastre) && (
+                  <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
+                    {ej.pesoCorporal ? '+ Lastre (kg)' : 'Kilogramos (kg)'}
+                  </Texto>
+                )}
                 <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
                   Repeticiones
                 </Texto>
@@ -333,24 +404,26 @@ export default function EntrenarScreen() {
                   <Texto negrita style={{ width: 34, textAlign: 'center' }}>
                     {sIdx + 1}
                   </Texto>
-                  <TextInput
-                    value={s.kg}
-                    onChangeText={(v) => cambiarSerie(ejIdx, sIdx, 'kg', v)}
-                    keyboardType="decimal-pad"
-                    placeholder="0"
-                    placeholderTextColor={c.textoSec}
-                    style={{
-                      flex: 1,
-                      backgroundColor: c.superficie2,
-                      color: c.texto,
-                      borderRadius: 10,
-                      paddingVertical: 9,
-                      paddingHorizontal: 10,
-                      textAlign: 'center',
-                      fontSize: f(15),
-                      fontWeight: '600',
-                    }}
-                  />
+                  {(!ej.pesoCorporal || ej.usaLastre) && (
+                    <TextInput
+                      value={s.kg}
+                      onChangeText={(v) => cambiarSerie(ejIdx, sIdx, 'kg', v)}
+                      keyboardType="decimal-pad"
+                      placeholder={ej.pesoCorporal ? '+0' : '0'}
+                      placeholderTextColor={c.textoSec}
+                      style={{
+                        flex: 1,
+                        backgroundColor: c.superficie2,
+                        color: c.texto,
+                        borderRadius: 10,
+                        paddingVertical: 9,
+                        paddingHorizontal: 10,
+                        textAlign: 'center',
+                        fontSize: f(15),
+                        fontWeight: '600',
+                      }}
+                    />
+                  )}
                   <TextInput
                     value={s.reps}
                     onChangeText={(v) => cambiarSerie(ejIdx, sIdx, 'reps', v)}

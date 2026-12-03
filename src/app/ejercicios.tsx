@@ -1,5 +1,5 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import { GRUPOS, type GrupoMuscular, type TipoEjercicio } from '@/db/catalogo';
@@ -10,6 +10,7 @@ import {
   listarEjercicios,
   type Ejercicio,
 } from '@/db/repo';
+import { coincideBusqueda } from '@/utils/texto';
 import { useTema } from '@/theme/TemaContext';
 import {
   Boton,
@@ -35,6 +36,7 @@ export default function EjerciciosScreen() {
   const [nombre, setNombre] = useState('');
   const [grupo, setGrupo] = useState<GrupoMuscular>('Pecho');
   const [tipo, setTipo] = useState<TipoEjercicio>('compuesto');
+  const [pesoCorporal, setPesoCorporal] = useState(false);
 
   const cargar = useCallback(async () => {
     setLista(await listarEjercicios(db));
@@ -47,11 +49,9 @@ export default function EjerciciosScreen() {
   );
 
   const filtrados = useMemo(() => {
-    const q = busqueda.trim().toLowerCase();
     return lista.filter((e) => {
       if (grupoFiltro !== 'Todos' && e.grupo !== grupoFiltro) return false;
-      if (q && !e.nombre.toLowerCase().includes(q) && !e.grupo.toLowerCase().includes(q)) return false;
-      return true;
+      return coincideBusqueda(busqueda, e.nombre, e.grupo, e.peso_corporal ? 'peso corporal' : '');
     });
   }, [lista, busqueda, grupoFiltro]);
 
@@ -60,6 +60,7 @@ export default function EjerciciosScreen() {
     setNombre('');
     setGrupo(grupoFiltro === 'Todos' ? 'Pecho' : grupoFiltro);
     setTipo('compuesto');
+    setPesoCorporal(false);
     setModal(true);
   };
 
@@ -68,6 +69,7 @@ export default function EjerciciosScreen() {
     setNombre(e.nombre);
     setGrupo(e.grupo);
     setTipo(e.tipo);
+    setPesoCorporal(e.peso_corporal === 1);
     setModal(true);
   };
 
@@ -77,9 +79,9 @@ export default function EjerciciosScreen() {
       return;
     }
     if (editId) {
-      await editarEjercicio(db, editId, nombre, grupo, tipo);
+      await editarEjercicio(db, editId, nombre, grupo, tipo, pesoCorporal);
     } else {
-      await crearEjercicio(db, nombre, grupo, tipo);
+      await crearEjercicio(db, nombre, grupo, tipo, pesoCorporal);
     }
     setModal(false);
     cargar();
@@ -105,7 +107,11 @@ export default function EjerciciosScreen() {
 
   return (
     <Pantalla>
-      <Entrada value={busqueda} onChangeText={setBusqueda} placeholder="Buscar ejercicio..." />
+      <Entrada
+        value={busqueda}
+        onChangeText={setBusqueda}
+        placeholder="Buscar sin tildes ni orden (ej: extensiones)..."
+      />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
         <Chip texto="Todos" activo={grupoFiltro === 'Todos'} onPress={() => setGrupoFiltro('Todos')} />
@@ -123,9 +129,10 @@ export default function EjerciciosScreen() {
           <Fila style={{ justifyContent: 'space-between' }}>
             <View style={{ flex: 1, gap: 4 }}>
               <Texto negrita>{e.nombre}</Texto>
-              <Fila gap={6}>
+              <Fila gap={6} style={{ flexWrap: 'wrap' }}>
                 <Etiqueta texto={e.grupo} />
                 <Texto v="pequeno">{e.tipo === 'compuesto' ? 'Compuesto' : 'Aislamiento'}</Texto>
+                {e.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
                 {e.personalizado === 1 && <Texto v="pequeno">· Propio</Texto>}
               </Fila>
             </View>
@@ -172,6 +179,18 @@ export default function EjerciciosScreen() {
                 <Chip texto="Aislamiento" activo={tipo === 'aislamiento'} onPress={() => setTipo('aislamiento')} />
               </Fila>
             </View>
+            <Fila style={{ justifyContent: 'space-between' }}>
+              <View style={{ flex: 1, paddingRight: 8 }}>
+                <Texto negrita>Peso corporal</Texto>
+                <Texto v="pequeno">Peso extra opcional (ej: flexiones, dominadas).</Texto>
+              </View>
+              <Switch
+                value={pesoCorporal}
+                onValueChange={setPesoCorporal}
+                trackColor={{ false: c.superficie2, true: c.acentoSuave }}
+                thumbColor={pesoCorporal ? c.acento : c.textoSec}
+              />
+            </Fila>
             <Fila style={{ justifyContent: 'flex-end', marginTop: 4 }}>
               <Boton titulo="Cancelar" tipo="secundario" compacto onPress={() => setModal(false)} />
               <Boton titulo="Guardar" compacto onPress={guardar} />

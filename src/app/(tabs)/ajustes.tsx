@@ -1,6 +1,6 @@
-import { useState } from 'react';
-import { Alert, Linking, Pressable, View } from 'react-native';
-import { router } from 'expo-router';
+import { useCallback, useState } from 'react';
+import { Alert, Linking, Pressable, Switch, View } from 'react-native';
+import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
@@ -9,6 +9,12 @@ import {
   useTema,
   type ModoTema,
 } from '@/theme/TemaContext';
+import {
+  guardarVisibilidadProgreso,
+  leerVisibilidadProgreso,
+  type SeccionProgreso,
+  type VisibilidadProgreso,
+} from '@/db/repo';
 import { Boton, Chip, Fila, Pantalla, Tarjeta, Texto } from '@/components/ui';
 import { SelectorColor } from '@/components/SelectorColor';
 import { exportarRespaldo, importarRespaldo } from '@/services/respaldo';
@@ -24,6 +30,13 @@ const MODOS: { valor: ModoTema; etiqueta: string }[] = [
   { valor: 'oscuro', etiqueta: 'Oscuro' },
 ];
 
+const SECCIONES_PROGRESO: { clave: SeccionProgreso; etiqueta: string }[] = [
+  { clave: 'resumen', etiqueta: 'Resumen y rachas' },
+  { clave: 'calendario', etiqueta: 'Calendario de asistencia' },
+  { clave: 'volumen', etiqueta: 'Volumen total' },
+  { clave: 'records', etiqueta: 'Récords personales (PR)' },
+];
+
 export default function AjustesScreen() {
   const db = useSQLiteContext();
   const { c, modo, acento, escala, setModo, setAcento, setEscala } = useTema();
@@ -31,6 +44,23 @@ export default function AjustesScreen() {
   const [buscando, setBuscando] = useState(false);
   const [descargando, setDescargando] = useState(false);
   const [respaldando, setRespaldando] = useState(false);
+  const [visProgreso, setVisProgreso] = useState<VisibilidadProgreso>({
+    resumen: true,
+    calendario: true,
+    volumen: true,
+    records: true,
+  });
+
+  useFocusEffect(
+    useCallback(() => {
+      leerVisibilidadProgreso(db).then(setVisProgreso);
+    }, [db])
+  );
+
+  const toggleSeccion = async (clave: SeccionProgreso, valor: boolean) => {
+    setVisProgreso((prev) => ({ ...prev, [clave]: valor }));
+    await guardarVisibilidadProgreso(db, clave, valor);
+  };
 
   const onExportar = async () => {
     setRespaldando(true);
@@ -201,6 +231,22 @@ export default function AjustesScreen() {
             ))}
           </Fila>
         </View>
+      </Tarjeta>
+
+      <Tarjeta style={{ gap: 10 }}>
+        <Texto v="subtitulo">Secciones de Progreso</Texto>
+        <Texto v="pequeno">Elige qué apartados quieres ver abiertos en la pestaña Progreso.</Texto>
+        {SECCIONES_PROGRESO.map((sec) => (
+          <Fila key={sec.clave} style={{ justifyContent: 'space-between' }}>
+            <Texto>{sec.etiqueta}</Texto>
+            <Switch
+              value={visProgreso[sec.clave]}
+              onValueChange={(v) => toggleSeccion(sec.clave, v)}
+              trackColor={{ false: c.superficie2, true: c.acentoSuave }}
+              thumbColor={visProgreso[sec.clave] ? c.acento : c.textoSec}
+            />
+          </Fila>
+        ))}
       </Tarjeta>
 
       <Tarjeta onPress={() => router.push('/ejercicios')} style={{ gap: 4 }}>

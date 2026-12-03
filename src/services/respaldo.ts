@@ -21,7 +21,7 @@ interface RespaldoData {
 export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
   const data: RespaldoData = {
     app: 'GymDiario',
-    version: 1,
+    version: 2,
     exportado: new Date().toISOString(),
     tablas: {
       ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
@@ -87,11 +87,13 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const e of ejercicio) {
         await db.runAsync(
-          'INSERT INTO ejercicio (id, nombre, grupo, tipo, personalizado, archivado) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO ejercicio (id, nombre, grupo, tipo, peso_corporal, instrucciones, personalizado, archivado) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           Number(e.id),
           String(e.nombre ?? ''),
           String(e.grupo ?? 'Otros'),
           String(e.tipo ?? 'aislamiento'),
+          Number(e.peso_corporal ?? 0),
+          String(e.instrucciones ?? ''),
           Number(e.personalizado ?? 0),
           Number(e.archivado ?? 0)
         );
@@ -108,13 +110,15 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const re of rutina_ejercicio ?? []) {
         await db.runAsync(
-          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, notas) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, kg_obj, series_detalle, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           Number(re.id),
           Number(re.dia),
           Number(re.ejercicio_id),
           Number(re.orden ?? 0),
           Number(re.series_obj ?? 3),
           String(re.reps_obj ?? '10'),
+          re.kg_obj === null || re.kg_obj === undefined ? null : Number(re.kg_obj),
+          String(re.series_detalle ?? ''),
           String(re.notas ?? '')
         );
       }

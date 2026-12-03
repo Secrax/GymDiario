@@ -9,16 +9,18 @@ import {
   type PuntoProgreso,
 } from '@/db/repo';
 import { fechaCorta } from '@/utils/fecha';
-import { formatoKg } from '@/utils/numeros';
+import { formatoKg, formatoPesoSerie } from '@/utils/numeros';
+import { useTema } from '@/theme/TemaContext';
 import { Chip, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
 import { GraficoLinea } from '@/components/Graficos';
 
-type Metrica = 'max_kg' | 'mejor_1rm' | 'volumen';
+type Metrica = 'max_kg' | 'max_reps' | 'mejor_1rm' | 'volumen';
 
 export default function EjercicioProgresoScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const ejId = Number(id);
   const db = useSQLiteContext();
+  const { c } = useTema();
 
   const [ejercicio, setEjercicio] = useState<Ejercicio | null>(null);
   const [puntos, setPuntos] = useState<PuntoProgreso[]>([]);
@@ -29,6 +31,9 @@ export default function EjercicioProgresoScreen() {
     const [e, p] = await Promise.all([obtenerEjercicio(db, ejId), progresoEjercicio(db, ejId)]);
     setEjercicio(e);
     setPuntos(p);
+    if (e?.peso_corporal === 1 && p.every((x) => x.max_kg === 0)) {
+      setMetrica('max_reps');
+    }
   }, [db, ejId]);
 
   useFocusEffect(
@@ -37,8 +42,11 @@ export default function EjercicioProgresoScreen() {
     }, [cargar])
   );
 
+  const esCorp = ejercicio?.peso_corporal === 1;
   const prKg = useMemo(() => Math.max(0, ...puntos.map((p) => p.max_kg)), [puntos]);
+  const prReps = useMemo(() => Math.max(0, ...puntos.map((p) => p.max_reps)), [puntos]);
   const pr1rm = useMemo(() => Math.max(0, ...puntos.map((p) => p.mejor_1rm)), [puntos]);
+  const soloCorporal = esCorp && prKg === 0;
 
   const datosGrafico = useMemo(
     () =>
@@ -54,8 +62,9 @@ export default function EjercicioProgresoScreen() {
       <Stack.Screen options={{ title: ejercicio?.nombre ?? 'Progreso' }} />
       <Pantalla>
         {ejercicio && (
-          <Fila gap={8}>
+          <Fila gap={8} style={{ flexWrap: 'wrap' }}>
             <Etiqueta texto={ejercicio.grupo} />
+            {esCorp && <Etiqueta texto="Peso corporal" color={c.exito} />}
             <Texto v="sec">
               {ejercicio.tipo === 'compuesto' ? 'Ejercicio compuesto' : 'Ejercicio de aislamiento'}
             </Texto>
@@ -63,19 +72,43 @@ export default function EjercicioProgresoScreen() {
         )}
 
         <Fila>
-          <Stat valor={formatoKg(prKg)} etiqueta="Peso máximo (PR)" />
-          <Stat valor={formatoKg(pr1rm)} etiqueta="1RM estimado" />
-          <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
+          {soloCorporal ? (
+            <Stat valor={`${prReps} reps`} etiqueta="Máx. repeticiones" />
+          ) : (
+            <Stat
+              valor={esCorp ? `+${formatoKg(prKg)}` : formatoKg(prKg)}
+              etiqueta={esCorp ? 'Máx. lastre (PR)' : 'Peso máximo (PR)'}
+            />
+          )}
+          {soloCorporal ? (
+            <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
+          ) : (
+            <>
+              <Stat valor={formatoKg(pr1rm)} etiqueta="1RM estimado" />
+              <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
+            </>
+          )}
         </Fila>
 
         <Tarjeta style={{ gap: 10 }}>
           <Texto v="subtitulo">Evolución</Texto>
           <Fila style={{ flexWrap: 'wrap' }}>
-            <Chip texto="Peso máx." activo={metrica === 'max_kg'} onPress={() => setMetrica('max_kg')} />
-            <Chip texto="1RM est." activo={metrica === 'mejor_1rm'} onPress={() => setMetrica('mejor_1rm')} />
-            <Chip texto="Volumen" activo={metrica === 'volumen'} onPress={() => setMetrica('volumen')} />
+            {esCorp && (
+              <Chip texto="Máx. reps" activo={metrica === 'max_reps'} onPress={() => setMetrica('max_reps')} />
+            )}
+            {!soloCorporal && (
+              <>
+                <Chip
+                  texto={esCorp ? 'Lastre máx.' : 'Peso máx.'}
+                  activo={metrica === 'max_kg'}
+                  onPress={() => setMetrica('max_kg')}
+                />
+                <Chip texto="1RM est." activo={metrica === 'mejor_1rm'} onPress={() => setMetrica('mejor_1rm')} />
+                <Chip texto="Volumen" activo={metrica === 'volumen'} onPress={() => setMetrica('volumen')} />
+              </>
+            )}
           </Fila>
-          <GraficoLinea datos={datosGrafico} unidad="kg" />
+          <GraficoLinea datos={datosGrafico} unidad={metrica === 'max_reps' ? 'reps' : 'kg'} />
         </Tarjeta>
 
         <View style={{ gap: 8 }}>
@@ -88,13 +121,17 @@ export default function EjercicioProgresoScreen() {
                 <Fila style={{ justifyContent: 'space-between' }}>
                   <View style={{ gap: 2 }}>
                     <Texto negrita>{fechaCorta(p.fecha)}</Texto>
-                    <Texto v="pequeno">Volumen: {formatoKg(p.volumen)}</Texto>
+                    {p.volumen > 0 ? (
+                      <Texto v="pequeno">Volumen: {formatoKg(p.volumen)}</Texto>
+                    ) : (
+                      <Texto v="pequeno">Solo peso corporal</Texto>
+                    )}
                   </View>
                   <View style={{ alignItems: 'flex-end' }}>
                     <Texto negrita>
-                      {formatoKg(p.max_kg)} × {p.reps_en_max}
+                      {formatoPesoSerie(p.max_kg, esCorp)} × {p.max_kg > 0 ? p.reps_en_max : p.max_reps}
                     </Texto>
-                    <Texto v="pequeno">1RM ~{formatoKg(p.mejor_1rm)}</Texto>
+                    {p.mejor_1rm > 0 && <Texto v="pequeno">1RM ~{formatoKg(p.mejor_1rm)}</Texto>}
                   </View>
                 </Fila>
               </Tarjeta>

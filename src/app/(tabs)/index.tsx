@@ -1,4 +1,4 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
@@ -9,44 +9,53 @@ import {
   listarDias,
   listarRutinaDia,
   listarSesiones,
+  obtenerFechaInicio,
   type DiaRutina,
   type RutinaEjercicio,
   type SesionResumen,
 } from '@/db/repo';
-import { DIAS, diaSemana, fechaLarga, hoyISO } from '@/utils/fecha';
+import { DIAS, DIAS_CORTOS, aISO, diaSemana, fechaLarga, hoyISO, inicioSemana, sumarDias } from '@/utils/fecha';
 import { formatoKg } from '@/utils/numeros';
 import { calcularRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
+import { CalendarioMes } from '@/components/CalendarioMes';
 
 export default function HoyScreen() {
   const db = useSQLiteContext();
-  const { c } = useTema();
+  const { c, oscuro } = useTema();
 
   const hoy = hoyISO();
   const diaHoy = diaSemana(new Date());
+  const verde = oscuro ? '#43A047' : '#2E7D32';
+  const rojo = oscuro ? '#EF5350' : '#D32F2F';
 
   const [dias, setDias] = useState<DiaRutina[]>([]);
   const [conteos, setConteos] = useState<Record<number, number>>({});
   const [rutinaHoy, setRutinaHoy] = useState<RutinaEjercicio[]>([]);
   const [sesionesHoy, setSesionesHoy] = useState<SesionResumen[]>([]);
-  const [racha, setRacha] = useState({ actual: 0, semana: 0, total: 0 });
+  const [fechas, setFechas] = useState<string[]>([]);
+  const [fechaInicio, setFechaInicio] = useState(hoy);
+  const [totalSesiones, setTotalSesiones] = useState(0);
   const [modalOtra, setModalOtra] = useState(false);
+  const [modalCalendario, setModalCalendario] = useState(false);
 
   const cargar = useCallback(async () => {
-    const [d, cnt, rut, sesiones, fechas] = await Promise.all([
+    const [d, cnt, rut, sesiones, fchs, fi] = await Promise.all([
       listarDias(db),
       contarEjerciciosPorDia(db),
       listarRutinaDia(db, diaHoy),
       listarSesiones(db),
       fechasEntrenadas(db),
+      obtenerFechaInicio(db),
     ]);
     setDias(d);
     setConteos(cnt);
     setRutinaHoy(rut);
     setSesionesHoy(sesiones.filter((s) => s.fecha === hoy));
-    const est = calcularRacha(fechas, sesiones.length);
-    setRacha({ actual: est.rachaActual, semana: est.estaSemana, total: est.totalSesiones });
+    setFechas(fchs);
+    setTotalSesiones(sesiones.length);
+    setFechaInicio(fi);
   }, [db, diaHoy, hoy]);
 
   useFocusEffect(
@@ -54,6 +63,27 @@ export default function HoyScreen() {
       cargar();
     }, [cargar])
   );
+
+  const diasActivos = useMemo(() => dias.filter((d) => d.activo === 1).map((d) => d.dia), [dias]);
+  const est = useMemo(
+    () => calcularRacha(fechas, totalSesiones, diasActivos, fechaInicio),
+    [fechas, totalSesiones, diasActivos, fechaInicio]
+  );
+
+  const semanaActual = useMemo(() => {
+    const lun = inicioSemana(new Date());
+    const setF = new Set(fechas);
+    const setA = new Set(diasActivos);
+    return Array.from({ length: 7 }, (_, i) => {
+      const dt = sumarDias(lun, i);
+      const iso = aISO(dt);
+      const dow = i + 1;
+      const entreno = setF.has(iso);
+      const rutina = setA.has(dow);
+      const faltado = !entreno && rutina && iso >= fechaInicio && iso < hoy;
+      return { etiqueta: DIAS_CORTOS[i], iso, entreno, rutina, faltado, esHoy: iso === hoy };
+    });
+  }, [fechas, diasActivos, fechaInicio, hoy]);
 
   const infoHoy = dias.find((d) => d.dia === diaHoy);
   const activoHoy = infoHoy?.activo === 1;
@@ -67,19 +97,64 @@ export default function HoyScreen() {
       </View>
 
       <Fila>
-        <Stat valor={`${racha.actual}d`} etiqueta="Racha actual" />
-        <Stat valor={String(racha.semana)} etiqueta="Esta semana" />
-        <Stat valor={String(racha.total)} etiqueta="Total días" />
+        <Tarjeta
+          onPress={() => setModalCalendario(true)}
+          style={{ flex: 1, alignItems: 'center', paddingVertical: 12 }}
+        >
+          <Fila gap={4}>
+            <Texto v="subtitulo" color={c.acento}>
+              {est.rachaActual}d
+            </Texto>
+            <Ionicons name="calendar-outline" size={14} color={c.acento} />
+          </Fila>
+          <Texto v="pequeno" style={{ textAlign: 'center' }}>
+            Racha (ver mapa)
+          </Texto>
+        </Tarjeta>
+        <Stat
+          valor={est.metaEstaSemana > 0 ? `${est.estaSemana}/${est.metaEstaSemana}` : String(est.estaSemana)}
+          etiqueta="Esta semana"
+        />
+        <Stat valor={String(est.totalSesiones)} etiqueta="Total días" />
       </Fila>
+
+      {/* Mapa rápido de la semana actual (tocar abre el calendario completo verde/rojo) */}
+      <Tarjeta onPress={() => setModalCalendario(true)} style={{ gap: 8 }}>
+        <Fila style={{ justifyContent: 'space-between' }}>
+          <Texto v="pequeno" negrita>
+            MAPA DE ESTA SEMANA
+          </Texto>
+          <Texto v="pequeno" color={c.acento}>
+            Ver calendario completo
+          </Texto>
+        </Fila>
+        <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+          {semanaActual.map((d) => (
+            <View key={d.iso} style={{ alignItems: 'center', gap: 4, flex: 1 }}>
+              <Texto v="pequeno" color={d.esHoy ? c.acento : c.textoSec} negrita={d.esHoy}>
+                {d.etiqueta}
+              </Texto>
+              <View
+                style={{
+                  width: 18,
+                  height: 18,
+                  borderRadius: 9,
+                  backgroundColor: d.entreno ? verde : d.faltado ? rojo : 'transparent',
+                  borderWidth: d.entreno || d.faltado ? 0 : d.rutina ? 2 : 1,
+                  borderColor: d.esHoy ? c.acento : d.rutina ? c.acento : c.borde,
+                }}
+              />
+            </View>
+          ))}
+        </View>
+      </Tarjeta>
 
       <Tarjeta style={{ gap: 10 }}>
         <Fila style={{ justifyContent: 'space-between' }}>
           <View style={{ flex: 1, gap: 2 }}>
             <Texto v="pequeno">RUTINA DE HOY ({DIAS[diaHoy - 1].toUpperCase()})</Texto>
             <Texto v="subtitulo">
-              {activoHoy
-                ? infoHoy?.nombre || `Rutina de ${DIAS[diaHoy - 1]}`
-                : 'Día de descanso'}
+              {activoHoy ? infoHoy?.nombre || `Rutina de ${DIAS[diaHoy - 1]}` : 'Día de descanso'}
             </Texto>
           </View>
           {activoHoy && <Etiqueta texto={`${rutinaHoy.length} ej.`} />}
@@ -102,7 +177,7 @@ export default function HoyScreen() {
           <Texto v="sec">
             {activoHoy
               ? 'Este día está activo, pero aún no tiene ejercicios.'
-              : 'Hoy no tienes rutina fijada. Igual puedes entrenar otra rutina o hacer un entrenamiento libre.'}
+              : 'Hoy es descanso según tu rutina (tu racha no se corta). Igual puedes entrenar otra rutina o hacer un entrenamiento libre.'}
           </Texto>
         )}
 
@@ -176,6 +251,45 @@ export default function HoyScreen() {
         </Tarjeta>
       )}
 
+      {/* Modal: Mapa de calendario verde/rojo */}
+      <Modal
+        visible={modalCalendario}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setModalCalendario(false)}
+      >
+        <Pressable
+          onPress={() => setModalCalendario(false)}
+          style={{ flex: 1, backgroundColor: 'rgba(0,0,0,0.55)', justifyContent: 'center', padding: 18 }}
+        >
+          <Pressable
+            onPress={() => {}}
+            style={{
+              backgroundColor: c.superficie,
+              borderRadius: 16,
+              padding: 16,
+              gap: 12,
+              borderWidth: StyleSheet.hairlineWidth,
+              borderColor: c.borde,
+            }}
+          >
+            <Fila style={{ justifyContent: 'space-between' }}>
+              <Texto v="subtitulo">Mapa de asistencia y racha</Texto>
+              <Pressable onPress={() => setModalCalendario(false)} hitSlop={10}>
+                <Ionicons name="close" size={24} color={c.texto} />
+              </Pressable>
+            </Fila>
+            <Texto v="pequeno">
+              Tu racha se basa en cumplir los días semanales de tu rutina ({est.metaEstaSemana} por semana). Los
+              descansos no la cortan y si compensas otro día de la semana sigue viva.
+            </Texto>
+            <CalendarioMes fechas={fechas} diasActivos={diasActivos} fechaInicio={fechaInicio} />
+            <Boton titulo="Cerrar" tipo="secundario" compacto onPress={() => setModalCalendario(false)} />
+          </Pressable>
+        </Pressable>
+      </Modal>
+
+      {/* Modal: Elegir otra rutina */}
       <Modal visible={modalOtra} transparent animationType="fade" onRequestClose={() => setModalOtra(false)}>
         <Pressable
           onPress={() => setModalOtra(false)}

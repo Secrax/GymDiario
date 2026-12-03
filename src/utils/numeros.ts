@@ -10,6 +10,22 @@ export function formatoKg(n: number) {
   return `${formatoNum(n, 2)} kg`;
 }
 
+/** Formatea el peso de una serie considerando si el ejercicio es de peso corporal. */
+export function formatoPesoSerie(kg: number, pesoCorporal: boolean | number) {
+  if (pesoCorporal) {
+    return kg > 0 ? `Corporal +${formatoNum(kg, 2)} kg` : 'Peso corporal';
+  }
+  return formatoKg(kg);
+}
+
+/** Versión compacta para resúmenes (ej: "60×10", "Corp.×15", "+10×8"). */
+export function formatoSerieCorta(kg: number, reps: number, pesoCorporal: boolean | number) {
+  if (pesoCorporal) {
+    return kg > 0 ? `+${numATexto(kg)}×${reps}` : `Corp.×${reps}`;
+  }
+  return `${numATexto(kg)}×${reps}`;
+}
+
 /** Acepta "62,5" o "62.5". Devuelve NaN si no es válido. */
 export function parseNum(texto: string) {
   const t = texto.trim().replace(',', '.');

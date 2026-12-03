@@ -10,10 +10,10 @@ import {
   type Sesion,
 } from '@/db/repo';
 import { fechaLarga } from '@/utils/fecha';
-import { formatoKg } from '@/utils/numeros';
+import { formatoKg, formatoPesoSerie } from '@/utils/numeros';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
 
-type SerieConNombre = Serie & { nombre: string; grupo: string };
+type SerieConNombre = Serie & { nombre: string; grupo: string; peso_corporal: number };
 
 export default function SesionDetalleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -37,10 +37,19 @@ export default function SesionDetalleScreen() {
   );
 
   const grupos = useMemo(() => {
-    const mapa = new Map<number, { ejercicioId: number; nombre: string; grupo: string; series: SerieConNombre[] }>();
+    const mapa = new Map<
+      number,
+      { ejercicioId: number; nombre: string; grupo: string; pesoCorporal: boolean; series: SerieConNombre[] }
+    >();
     for (const s of series) {
       if (!mapa.has(s.ejercicio_id)) {
-        mapa.set(s.ejercicio_id, { ejercicioId: s.ejercicio_id, nombre: s.nombre, grupo: s.grupo, series: [] });
+        mapa.set(s.ejercicio_id, {
+          ejercicioId: s.ejercicio_id,
+          nombre: s.nombre,
+          grupo: s.grupo,
+          pesoCorporal: s.peso_corporal === 1,
+          series: [],
+        });
       }
       mapa.get(s.ejercicio_id)!.series.push(s);
     }
@@ -93,7 +102,7 @@ export default function SesionDetalleScreen() {
               <Fila key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 2 }}>
                 <Texto v="sec">Serie {s.numero}</Texto>
                 <Texto negrita>
-                  {formatoKg(s.kg)} × {s.reps} reps
+                  {formatoPesoSerie(s.kg, g.pesoCorporal)} × {s.reps} reps
                 </Texto>
               </Fila>
             ))}
