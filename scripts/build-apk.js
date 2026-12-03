@@ -48,14 +48,44 @@ const run = (cmd, cwd = root) => {
 
 run('npx expo prebuild --platform android --no-install');
 
-const androidDir = path.join(root, 'android');
-const gradleCmd = process.platform === 'win32' ? 'gradlew.bat assembleRelease' : './gradlew assembleRelease';
-run(gradleCmd, androidDir);
+// En Windows, CMake/Ninja falla si la ruta del proyecto supera los 260 caracteres.
+// Mapeamos temporalmente una letra de unidad corta (ej. Z:) con `subst`.
+let workRoot = root;
+let driveSubst = null;
+if (process.platform === 'win32' && root.length > 25) {
+  for (const letra of ['Z', 'Y', 'X', 'W', 'V', 'G']) {
+    if (!fs.existsSync(`${letra}:\\`)) {
+      try {
+        execSync(`subst ${letra}: "${root}"`, { stdio: 'ignore' });
+        driveSubst = `${letra}:`;
+        workRoot = `${letra}:\\`;
+        console.log(`Usando unidad temporal ${driveSubst} para evitar límite de rutas de Windows.`);
+        break;
+      } catch {
+        // probar siguiente letra
+      }
+    }
+  }
+}
 
-const apkOrigen = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
-const releasesDir = path.join(root, 'releases');
-fs.mkdirSync(releasesDir, { recursive: true });
-const apkDest = path.join(releasesDir, `GymDiario-v${version}.apk`);
-fs.copyFileSync(apkOrigen, apkDest);
+try {
+  const androidDir = path.join(workRoot, 'android');
+  const gradleCmd = process.platform === 'win32' ? 'gradlew.bat assembleRelease' : './gradlew assembleRelease';
+  run(gradleCmd, androidDir);
 
-console.log(`\nAPK generado en: ${apkDest}`);
+  const apkOrigen = path.join(androidDir, 'app', 'build', 'outputs', 'apk', 'release', 'app-release.apk');
+  const releasesDir = path.join(root, 'releases');
+  fs.mkdirSync(releasesDir, { recursive: true });
+  const apkDest = path.join(releasesDir, `GymDiario-v${version}.apk`);
+  fs.copyFileSync(apkOrigen, apkDest);
+
+  console.log(`\nAPK generado en: ${apkDest}`);
+} finally {
+  if (driveSubst) {
+    try {
+      execSync(`subst ${driveSubst} /D`, { stdio: 'ignore' });
+    } catch {
+      // ignorar si ya fue desmontada
+    }
+  }
+}
