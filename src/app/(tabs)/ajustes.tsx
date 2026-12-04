@@ -10,11 +10,19 @@ import {
   type ModoTema,
 } from '@/theme/TemaContext';
 import {
+  guardarPerfilEntrenamiento,
   guardarVisibilidadProgreso,
+  leerPerfilEntrenamiento,
   leerVisibilidadProgreso,
   type SeccionProgreso,
   type VisibilidadProgreso,
 } from '@/db/repo';
+import {
+  PERFIL_DEFECTO,
+  type NivelUsuario,
+  type ObjetivoUsuario,
+  type PerfilEntrenamiento,
+} from '@/utils/analisisRutina';
 import { Boton, Chip, Fila, Pantalla, Tarjeta, Texto } from '@/components/ui';
 import { SelectorColor } from '@/components/SelectorColor';
 import { exportarRespaldo, importarRespaldo } from '@/services/respaldo';
@@ -36,6 +44,18 @@ const SECCIONES_PROGRESO: { clave: SeccionProgreso; etiqueta: string }[] = [
   { clave: 'records', etiqueta: 'Récords personales (PR)' },
 ];
 
+const NIVELES: { valor: NivelUsuario; etiqueta: string }[] = [
+  { valor: 'principiante', etiqueta: 'Principiante' },
+  { valor: 'intermedio', etiqueta: 'Intermedio' },
+  { valor: 'avanzado', etiqueta: 'Avanzado' },
+];
+
+const OBJETIVOS: { valor: ObjetivoUsuario; etiqueta: string }[] = [
+  { valor: 'hipertrofia', etiqueta: 'Hipertrofia' },
+  { valor: 'fuerza', etiqueta: 'Fuerza' },
+  { valor: 'salud', etiqueta: 'Salud' },
+];
+
 export default function AjustesScreen() {
   const db = useSQLiteContext();
   const { c, modo, acento, escala, setModo, setAcento, setEscala } = useTema();
@@ -48,16 +68,25 @@ export default function AjustesScreen() {
     calendario: true,
     records: true,
   });
+  const [perfil, setPerfil] = useState<PerfilEntrenamiento>(PERFIL_DEFECTO);
 
   useFocusEffect(
     useCallback(() => {
-      leerVisibilidadProgreso(db).then(setVisProgreso);
+      Promise.all([leerVisibilidadProgreso(db), leerPerfilEntrenamiento(db)]).then(([v, p]) => {
+        setVisProgreso(v);
+        setPerfil(p);
+      });
     }, [db])
   );
 
   const toggleSeccion = async (clave: SeccionProgreso, valor: boolean) => {
     setVisProgreso((prev) => ({ ...prev, [clave]: valor }));
     await guardarVisibilidadProgreso(db, clave, valor);
+  };
+
+  const cambiarPerfil = async (parcial: Partial<PerfilEntrenamiento>) => {
+    setPerfil((prev) => ({ ...prev, ...parcial }));
+    await guardarPerfilEntrenamiento(db, parcial);
   };
 
   const onExportar = async () => {
@@ -229,6 +258,48 @@ export default function AjustesScreen() {
             ))}
           </Fila>
         </View>
+      </Tarjeta>
+
+      <Tarjeta style={{ gap: 12 }}>
+        <Texto v="subtitulo">Perfil y recomendaciones</Texto>
+        <Texto v="pequeno">
+          Calibra los avisos de frecuencia y series por semana en tu rutina según tu nivel y enfoque.
+        </Texto>
+        <View style={{ gap: 6 }}>
+          <Texto v="sec">Nivel de experiencia</Texto>
+          <Fila style={{ flexWrap: 'wrap' }}>
+            {NIVELES.map((n) => (
+              <Chip
+                key={n.valor}
+                texto={n.etiqueta}
+                activo={perfil.nivel === n.valor}
+                onPress={() => cambiarPerfil({ nivel: n.valor })}
+              />
+            ))}
+          </Fila>
+        </View>
+        <View style={{ gap: 6 }}>
+          <Texto v="sec">Objetivo principal</Texto>
+          <Fila style={{ flexWrap: 'wrap' }}>
+            {OBJETIVOS.map((o) => (
+              <Chip
+                key={o.valor}
+                texto={o.etiqueta}
+                activo={perfil.objetivo === o.valor}
+                onPress={() => cambiarPerfil({ objetivo: o.valor })}
+              />
+            ))}
+          </Fila>
+        </View>
+        <Fila style={{ justifyContent: 'space-between' }}>
+          <Texto style={{ flex: 1 }}>Mostrar avisos en Rutina</Texto>
+          <Switch
+            value={perfil.mostrarRecomendaciones}
+            onValueChange={(v) => cambiarPerfil({ mostrarRecomendaciones: v })}
+            trackColor={{ false: c.superficie2, true: c.acentoSuave }}
+            thumbColor={perfil.mostrarRecomendaciones ? c.acento : c.textoSec}
+          />
+        </Fila>
       </Tarjeta>
 
       <Tarjeta style={{ gap: 10 }}>

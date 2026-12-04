@@ -1,6 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { GrupoMuscular, TipoEjercicio } from './catalogo';
 import { hoyISO } from '@/utils/fecha';
+import {
+  PERFIL_DEFECTO,
+  type NivelUsuario,
+  type ObjetivoUsuario,
+  type PerfilEntrenamiento,
+} from '@/utils/analisisRutina';
 
 export interface Ejercicio {
   id: number;
@@ -188,6 +194,21 @@ export function listarRutinaDia(db: SQLiteDatabase, dia: number) {
       WHERE re.dia = ? ORDER BY re.orden, re.id`,
     dia
   );
+}
+
+export async function listarTodaRutina(db: SQLiteDatabase): Promise<Record<number, RutinaEjercicio[]>> {
+  const rows = await db.getAllAsync<RutinaEjercicio>(
+    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.peso_corporal,
+            e.instrucciones, e.cuidados, e.variantes
+       FROM rutina_ejercicio re JOIN ejercicio e ON e.id = re.ejercicio_id
+      ORDER BY re.dia, re.orden, re.id`
+  );
+  const mapa: Record<number, RutinaEjercicio[]> = {};
+  for (const r of rows) {
+    if (!mapa[r.dia]) mapa[r.dia] = [];
+    mapa[r.dia].push(r);
+  }
+  return mapa;
 }
 
 export async function contarEjerciciosPorDia(db: SQLiteDatabase) {
@@ -568,4 +589,30 @@ export async function guardarVisibilidadProgreso(
   visible: boolean
 ) {
   await guardarAjuste(db, `prog_${seccion}`, visible ? '1' : '0');
+}
+
+export async function leerPerfilEntrenamiento(db: SQLiteDatabase): Promise<PerfilEntrenamiento> {
+  const a = await leerAjustes(db);
+  const nivel: NivelUsuario =
+    a.perfil_nivel === 'principiante' || a.perfil_nivel === 'avanzado' ? a.perfil_nivel : PERFIL_DEFECTO.nivel;
+  const objetivo: ObjetivoUsuario =
+    a.perfil_objetivo === 'fuerza' || a.perfil_objetivo === 'salud'
+      ? a.perfil_objetivo
+      : PERFIL_DEFECTO.objetivo;
+  return {
+    nivel,
+    objetivo,
+    mostrarRecomendaciones: a.perfil_recs !== '0',
+  };
+}
+
+export async function guardarPerfilEntrenamiento(
+  db: SQLiteDatabase,
+  parcial: Partial<PerfilEntrenamiento>
+) {
+  if (parcial.nivel !== undefined) await guardarAjuste(db, 'perfil_nivel', parcial.nivel);
+  if (parcial.objetivo !== undefined) await guardarAjuste(db, 'perfil_objetivo', parcial.objetivo);
+  if (parcial.mostrarRecomendaciones !== undefined) {
+    await guardarAjuste(db, 'perfil_recs', parcial.mostrarRecomendaciones ? '1' : '0');
+  }
 }

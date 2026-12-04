@@ -1,12 +1,14 @@
-import { useCallback, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
+import Ionicons from '@expo/vector-icons/Ionicons';
 import {
   agregarARutina,
   editarRutinaEjercicio,
   eliminarRutinaEjercicio,
   guardarDia,
+  leerPerfilEntrenamiento,
   listarRutinaDia,
   obtenerDia,
   parseSeriesDetalle,
@@ -16,6 +18,11 @@ import {
   type SerieInput,
 } from '@/db/repo';
 import { DIAS } from '@/utils/fecha';
+import {
+  PERFIL_DEFECTO,
+  analizarDiaRutina,
+  type PerfilEntrenamiento,
+} from '@/utils/analisisRutina';
 import { formatoKg, formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import {
@@ -31,6 +38,7 @@ import {
 } from '@/components/ui';
 import { SelectorEjercicio } from '@/components/SelectorEjercicio';
 import { FichaEjercicio } from '@/components/FichaEjercicio';
+import { TextoEnriquecido } from '@/components/TextoEnriquecido';
 
 interface SerieEdit {
   kg: string;
@@ -47,6 +55,7 @@ export default function DiaRutinaScreen() {
   const [nombre, setNombre] = useState('');
   const [activo, setActivo] = useState(false);
   const [ejercicios, setEjercicios] = useState<RutinaEjercicio[]>([]);
+  const [perfil, setPerfil] = useState<PerfilEntrenamiento>(PERFIL_DEFECTO);
   const [modalAgregar, setModalAgregar] = useState(false);
   const [ficha, setFicha] = useState<RutinaEjercicio | null>(null);
 
@@ -56,13 +65,22 @@ export default function DiaRutinaScreen() {
   const [edNotas, setEdNotas] = useState('');
 
   const cargar = useCallback(async () => {
-    const [d, lista] = await Promise.all([obtenerDia(db, diaNum), listarRutinaDia(db, diaNum)]);
+    const [d, lista, perf] = await Promise.all([
+      obtenerDia(db, diaNum),
+      listarRutinaDia(db, diaNum),
+      leerPerfilEntrenamiento(db),
+    ]);
     if (d) {
       setNombre(d.nombre);
       setActivo(d.activo === 1);
     }
     setEjercicios(lista);
+    setPerfil(perf);
   }, [db, diaNum]);
+
+  const avisosDia = useMemo(() => analizarDiaRutina(ejercicios, perfil), [ejercicios, perfil]);
+  const colorAdv = oscuro ? '#FFB74D' : '#E65100';
+  const colorSug = oscuro ? '#64B5F6' : '#1565C0';
 
   useFocusEffect(
     useCallback(() => {
@@ -216,6 +234,50 @@ export default function DiaRutinaScreen() {
           <Texto v="subtitulo">Ejercicios ({ejercicios.length})</Texto>
           <Boton titulo="Agregar" icono="add" compacto onPress={() => setModalAgregar(true)} />
         </Fila>
+
+        {perfil.mostrarRecomendaciones && avisosDia.length > 0 && (
+          <View style={{ gap: 8 }}>
+            {avisosDia.map((av) => {
+              const col =
+                av.severidad === 'advertencia'
+                  ? colorAdv
+                  : av.severidad === 'ok'
+                    ? c.exito
+                    : colorSug;
+              return (
+                <View
+                  key={av.id}
+                  style={{
+                    backgroundColor: col + '18',
+                    borderRadius: 12,
+                    padding: 11,
+                    borderLeftWidth: 3,
+                    borderLeftColor: col,
+                    gap: 4,
+                  }}
+                >
+                  <Fila gap={6}>
+                    <Ionicons
+                      name={
+                        av.severidad === 'advertencia'
+                          ? 'alert-circle-outline'
+                          : av.severidad === 'ok'
+                            ? 'checkmark-circle-outline'
+                            : 'bulb-outline'
+                      }
+                      size={18}
+                      color={col}
+                    />
+                    <Texto v="pequeno" negrita color={col} style={{ flex: 1 }}>
+                      {av.titulo}
+                    </Texto>
+                  </Fila>
+                  <TextoEnriquecido texto={av.detalle} colorVinieta={col} />
+                </View>
+              );
+            })}
+          </View>
+        )}
 
         {ejercicios.length === 0 ? (
           <Vacio

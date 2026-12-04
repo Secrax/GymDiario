@@ -5,6 +5,7 @@ import type { GrupoMuscular, TipoEjercicio } from '@/db/catalogo';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Tarjeta, Texto } from './ui';
 import { TextoEnriquecido } from './TextoEnriquecido';
+import { ImagenMusculo } from './ImagenMusculo';
 
 export interface DatosFichaEjercicio {
   nombre: string;
@@ -72,6 +73,8 @@ export function FichaEjercicio({
         <ScrollView
           contentContainerStyle={{ padding: 16, paddingBottom: bottomInset + 24, gap: 12 }}
         >
+          <ImagenMusculo grupo={ejercicio.grupo} subgrupo={ejercicio.subgrupo} />
+
           <Fila gap={6} style={{ flexWrap: 'wrap' }}>
             <Etiqueta texto={ejercicio.grupo} />
             {ejercicio.subgrupo ? <Etiqueta texto={ejercicio.subgrupo} color={colorSubgrupo} /> : null}
