@@ -4,25 +4,49 @@ import { useTema } from '@/theme/TemaContext';
 import { Texto } from './ui';
 
 /**
- * Mapa de imágenes 3D reutilizables en `assets/musculos/` organizadas por músculo individual
- * o combinación exacta de músculos trabajados (ej: `biceps.jpg`, `biceps_antebrazos.jpg`,
- * `gluteos_isquios_lumbares.jpg`).
+ * Imágenes 3D uniformes (estilo maniquí liso sin músculos faciales) organizadas en:
+ *  - `assets/musculos/aislados/`    -> ejercicios que trabajan 1 grupo muscular concreto
+ *  - `assets/musculos/combinados/`  -> ejercicios que trabajan 2 o 3 grupos musculares a la vez
  *
- * Las entradas comentadas o pendientes se activan automáticamente apenas se generen las fotos 3D
- * cuando se libere la cuota de generación de imágenes.
+ * Las combinaciones pendientes de la ronda 2 usan temporalmente la foto 3D de su músculo principal
+ * (cero muñecos 2D) y se reemplazarán al generar las 8 combinaciones restantes.
  */
-const IMAGENES_3D: Partial<Record<ClaveImagenMusculo, ImageSourcePropType>> = {
-  pecho_medio: require('../../assets/musculos/pecho_medio.jpg'),
-  pecho_superior: require('../../assets/musculos/pecho_superior.jpg'),
-  pecho_inferior: require('../../assets/musculos/pecho_inferior.jpg'),
-  dorsales: require('../../assets/musculos/dorsales.jpg'),
-  espalda_media: require('../../assets/musculos/espalda_media.jpg'),
-  trapecio: require('../../assets/musculos/trapecio.jpg'),
-  lumbares: require('../../assets/musculos/lumbares.jpg'),
-  deltoides_anterior: require('../../assets/musculos/deltoides_anterior.jpg'),
-  deltoides_lateral: require('../../assets/musculos/deltoides_lateral.jpg'),
-  deltoides_posterior: require('../../assets/musculos/deltoides_posterior.jpg'),
-  biceps: require('../../assets/musculos/biceps.jpg'),
+const IMAGENES_3D: Record<ClaveImagenMusculo, ImageSourcePropType> = {
+  // ===== AISLADOS (19/19 en 3D) =====
+  pecho_medio: require('../../assets/musculos/aislados/pecho_medio.jpg'),
+  pecho_superior: require('../../assets/musculos/aislados/pecho_superior.jpg'),
+  pecho_inferior: require('../../assets/musculos/aislados/pecho_inferior.jpg'),
+  dorsales: require('../../assets/musculos/aislados/dorsales.jpg'),
+  espalda_media: require('../../assets/musculos/aislados/espalda_media.jpg'),
+  trapecio: require('../../assets/musculos/aislados/trapecio.jpg'),
+  lumbares: require('../../assets/musculos/aislados/lumbares.jpg'),
+  deltoides_anterior: require('../../assets/musculos/aislados/deltoides_anterior.jpg'),
+  deltoides_lateral: require('../../assets/musculos/aislados/deltoides_lateral.jpg'),
+  deltoides_posterior: require('../../assets/musculos/aislados/deltoides_posterior.jpg'),
+  biceps: require('../../assets/musculos/aislados/biceps.jpg'),
+  triceps: require('../../assets/musculos/aislados/triceps.jpg'),
+  antebrazos: require('../../assets/musculos/aislados/antebrazos.jpg'),
+  cuadriceps: require('../../assets/musculos/aislados/cuadriceps.jpg'),
+  isquios: require('../../assets/musculos/aislados/isquios.jpg'),
+  gluteos: require('../../assets/musculos/aislados/gluteos.jpg'),
+  aductores: require('../../assets/musculos/aislados/aductores.jpg'),
+  pantorrillas: require('../../assets/musculos/aislados/pantorrillas.jpg'),
+  abdominales: require('../../assets/musculos/aislados/abdominales.jpg'),
+
+  // ===== COMBINADOS =====
+  cuadriceps_gluteos: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
+  gluteos_isquios_lumbares: require('../../assets/musculos/combinados/gluteos_isquios_lumbares.jpg'),
+  deltoides_anterior_lateral: require('../../assets/musculos/combinados/deltoides_anterior_lateral.jpg'),
+
+  // Combinaciones pendientes (usan temporalmente foto 3D del músculo principal hasta la ronda 2)
+  dorsales_espalda_media: require('../../assets/musculos/aislados/dorsales.jpg'),
+  pecho_deltoides_anterior: require('../../assets/musculos/aislados/pecho_medio.jpg'),
+  pecho_triceps: require('../../assets/musculos/aislados/triceps.jpg'),
+  biceps_antebrazos: require('../../assets/musculos/aislados/antebrazos.jpg'),
+  abdominales_oblicuos: require('../../assets/musculos/aislados/abdominales.jpg'),
+  cuadriceps_gluteos_aductores: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
+  deltoides_posterior_espalda_media: require('../../assets/musculos/aislados/deltoides_posterior.jpg'),
+  cuerpo_completo: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
 };
 
 const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = {
@@ -46,16 +70,16 @@ const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = 
   pantorrillas: { titulo: 'Pantorrillas (gemelo y sóleo)', vista: 'Vista posterior' },
   abdominales: { titulo: 'Recto abdominal', vista: 'Vista frontal' },
   pecho_deltoides_anterior: { titulo: 'Pecho · Deltoides anterior', vista: 'Vista frontal' },
-  pecho_triceps: { titulo: 'Tríceps · Pecho', vista: 'Vista compuesta' },
+  pecho_triceps: { titulo: 'Tríceps · Pecho', vista: 'Vista posterior' },
   dorsales_espalda_media: { titulo: 'Dorsales · Espalda media', vista: 'Vista posterior' },
   deltoides_anterior_lateral: { titulo: 'Deltoides anterior · Lateral', vista: 'Vista frontal' },
   deltoides_posterior_espalda_media: { titulo: 'Deltoides posterior · Espalda media', vista: 'Vista posterior' },
   biceps_antebrazos: { titulo: 'Bíceps · Antebrazos', vista: 'Vista frontal' },
-  cuadriceps_gluteos: { titulo: 'Cuádriceps · Glúteos', vista: 'Vista piernas' },
-  cuadriceps_gluteos_aductores: { titulo: 'Cuádriceps · Glúteos · Aductores', vista: 'Vista piernas' },
+  cuadriceps_gluteos: { titulo: 'Cuádriceps · Glúteos', vista: 'Frente y espalda' },
+  cuadriceps_gluteos_aductores: { titulo: 'Cuádriceps · Glúteos · Aductores', vista: 'Frente y espalda' },
   gluteos_isquios_lumbares: { titulo: 'Glúteos · Isquios · Lumbares', vista: 'Vista posterior' },
   abdominales_oblicuos: { titulo: 'Abdominales · Oblicuos', vista: 'Vista frontal' },
-  cuerpo_completo: { titulo: 'Cuerpo completo', vista: 'Vista frontal' },
+  cuerpo_completo: { titulo: 'Cuerpo completo', vista: 'Frente y espalda' },
 };
 
 export function resolverClaveImagen(
@@ -127,32 +151,11 @@ export function ImagenMusculo({
         alignItems: 'center',
       }}
     >
-      {src ? (
-        <Image
-          source={src}
-          resizeMode="contain"
-          style={{ width: '100%', height: 240, backgroundColor: '#FFFFFF' }}
-        />
-      ) : (
-        <View
-          style={{
-            width: '100%',
-            height: 140,
-            backgroundColor: '#F3F6FA',
-            alignItems: 'center',
-            justifyContent: 'center',
-            paddingHorizontal: 20,
-            gap: 6,
-          }}
-        >
-          <Texto color="#0E2439" negrita style={{ textAlign: 'center' }}>
-            Ilustración 3D ({clave}.jpg)
-          </Texto>
-          <Texto color="#5F6670" v="pequeno" style={{ textAlign: 'center' }}>
-            {tituloMostrar}
-          </Texto>
-        </View>
-      )}
+      <Image
+        source={src}
+        resizeMode="contain"
+        style={{ width: '100%', height: 245, backgroundColor: '#FFFFFF' }}
+      />
 
       <View
         style={{
