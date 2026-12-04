@@ -16,17 +16,45 @@ jobs:
       - name: Descargar código
         uses: actions/checkout@v4
 
-      - name: Configurar Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '24'
-          cache: 'npm'
-
       - name: Configurar Java 21
         uses: actions/setup-java@v4
         with:
           distribution: 'temurin'
           java-version: '21'
+
+      - name: Preparar y verificar keystore de firma
+        env:
+          KEYSTORE_B64: ${{ secrets.GYMDIARIO_KEYSTORE_BASE64 }}
+          KS_PASS_RAW: ${{ secrets.GYMDIARIO_KEYSTORE_PASSWORD }}
+          KEY_ALIAS_RAW: ${{ secrets.GYMDIARIO_KEY_ALIAS }}
+          KEY_PASS_RAW: ${{ secrets.GYMDIARIO_KEY_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            KS_PASS=$(printf '%s' "$KS_PASS_RAW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^GYMDIARIO_KEYSTORE_PASSWORD=//')
+            KEY_ALIAS=$(printf '%s' "$KEY_ALIAS_RAW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^GYMDIARIO_KEY_ALIAS=//')
+            KEY_PASS=$(printf '%s' "$KEY_PASS_RAW" | tr -d '\r\n' | sed 's/^[[:space:]]*//;s/[[:space:]]*$//;s/^GYMDIARIO_KEY_PASSWORD=//')
+
+            printf '%s' "$KEYSTORE_B64" | tr -d '\r\n ' | base64 -d > "$RUNNER_TEMP/gymdiario.keystore"
+
+            echo "Verificando llave y contraseña antes de compilar..."
+            keytool -list -keystore "$RUNNER_TEMP/gymdiario.keystore" -storepass "$KS_PASS" -alias "$KEY_ALIAS" > /dev/null
+
+            {
+              echo "GYMDIARIO_KEYSTORE_PATH=$RUNNER_TEMP/gymdiario.keystore"
+              echo "GYMDIARIO_KEYSTORE_PASSWORD=$KS_PASS"
+              echo "GYMDIARIO_KEY_ALIAS=$KEY_ALIAS"
+              echo "GYMDIARIO_KEY_PASSWORD=$KEY_PASS"
+            } >> "$GITHUB_ENV"
+            echo "Keystore verificado correctamente."
+          else
+            echo "Aviso: no se encontró GYMDIARIO_KEYSTORE_BASE64; se firmará con debug.keystore."
+          fi
+
+      - name: Configurar Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: 'npm'
 
       - name: Aceptar licencias de Android SDK
         run: |
@@ -36,24 +64,11 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
-      - name: Preparar keystore de firma (si existe en Secrets)
-        env:
-          KEYSTORE_B64: ${{ secrets.GYMDIARIO_KEYSTORE_BASE64 }}
-        run: |
-          if [ -n "$KEYSTORE_B64" ]; then
-            echo "$KEYSTORE_B64" | base64 -d > "$RUNNER_TEMP/gymdiario.keystore"
-            echo "GYMDIARIO_KEYSTORE_PATH=$RUNNER_TEMP/gymdiario.keystore" >> "$GITHUB_ENV"
-          fi
-
       - name: Generar proyecto Android (Expo prebuild)
         run: npx expo prebuild --platform android --no-install
 
       - name: Compilar APK Release
         working-directory: android
-        env:
-          GYMDIARIO_KEYSTORE_PASSWORD: ${{ secrets.GYMDIARIO_KEYSTORE_PASSWORD }}
-          GYMDIARIO_KEY_ALIAS: ${{ secrets.GYMDIARIO_KEY_ALIAS }}
-          GYMDIARIO_KEY_PASSWORD: ${{ secrets.GYMDIARIO_KEY_PASSWORD }}
         run: |
           chmod +x gradlew
           ./gradlew assembleRelease
