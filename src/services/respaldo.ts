@@ -2,7 +2,9 @@ import { File, Paths } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
 import * as DocumentPicker from 'expo-document-picker';
 import type { SQLiteDatabase } from 'expo-sqlite';
+import type { UnidadEjercicio } from '@/db/catalogo';
 import { hoyISO } from '@/utils/fecha';
+import { parsearRango } from '@/utils/progresion';
 
 interface RespaldoData {
   app: 'GymDiario';
@@ -29,7 +31,7 @@ function migrarGrupoLegacy(grupo: string, subgrupo: string): [string, string] {
 export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
   const data: RespaldoData = {
     app: 'GymDiario',
-    version: 4,
+    version: 5,
     exportado: new Date().toISOString(),
     tablas: {
       ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
@@ -95,17 +97,25 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const e of ejercicio) {
         const [grp, sub] = migrarGrupoLegacy(String(e.grupo ?? 'Otros'), String(e.subgrupo ?? ''));
+        const u = String(e.unidad ?? 'reps');
+        const pm =
+          e.permite_metros !== undefined && e.permite_metros !== null
+            ? Number(e.permite_metros)
+            : u === 'metros'
+              ? 1
+              : 0;
         await db.runAsync(
           `INSERT INTO ejercicio
-            (id, nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado, archivado)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (id, nombre, grupo, subgrupo, enfoque, tipo, unidad, permite_metros, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado, archivado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           Number(e.id),
           String(e.nombre ?? ''),
           grp,
           sub,
           String(e.enfoque ?? ''),
           String(e.tipo ?? 'aislamiento'),
-          String(e.unidad ?? 'reps'),
+          u,
+          pm,
           String(e.imagen ?? ''),
           String(e.musculos ?? ''),
           Number(e.peso_corporal ?? 0),
@@ -127,15 +137,24 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
       }
 
       for (const re of rutina_ejercicio ?? []) {
+        const uStr = String(re.unidad ?? 'reps');
+        const u: UnidadEjercicio = uStr === 'tiempo' || uStr === 'metros' ? uStr : 'reps';
+        const rango = parsearRango(String(re.reps_obj ?? '8-10'), u);
+        const rMin =
+          re.reps_min !== undefined && re.reps_min !== null ? Number(re.reps_min) : rango.min;
+        const rMax =
+          re.reps_max !== undefined && re.reps_max !== null ? Number(re.reps_max) : rango.max;
         await db.runAsync(
-          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, unidad, kg_obj, series_detalle, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, reps_min, reps_max, unidad, kg_obj, series_detalle, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           Number(re.id),
           Number(re.dia),
           Number(re.ejercicio_id),
           Number(re.orden ?? 0),
           Number(re.series_obj ?? 3),
-          String(re.reps_obj ?? '10'),
-          String(re.unidad ?? 'reps'),
+          String(re.reps_obj ?? `${rMin}-${rMax}`),
+          rMin,
+          rMax,
+          u,
           re.kg_obj === null || re.kg_obj === undefined ? null : Number(re.kg_obj),
           String(re.series_detalle ?? ''),
           String(re.notas ?? '')

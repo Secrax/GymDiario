@@ -5,6 +5,7 @@ export type GrupoMuscular =
   | 'Brazos'
   | 'Piernas'
   | 'Core'
+  | 'Pliometría'
   | 'Otros';
 
 export const GRUPOS: GrupoMuscular[] = [
@@ -14,6 +15,7 @@ export const GRUPOS: GrupoMuscular[] = [
   'Brazos',
   'Piernas',
   'Core',
+  'Pliometría',
   'Otros',
 ];
 
@@ -24,6 +26,7 @@ export const SUBGRUPOS: Record<GrupoMuscular, string[]> = {
   Brazos: ['Bíceps', 'Tríceps', 'Antebrazos'],
   Piernas: ['Cuádriceps', 'Isquios', 'Glúteos', 'Aductores', 'Pantorrillas', 'Piernas general'],
   Core: ['Abdominales', 'Oblicuos', 'Estabilidad'],
+  Pliometría: ['Saltos verticales', 'Saltos horizontales', 'Potencia tren superior', 'Agilidad'],
   Otros: ['Cuerpo completo', 'Fuerza / Agarre'],
 };
 
@@ -78,6 +81,7 @@ export interface CatalogoItem {
   enfoque: string;
   tipo: TipoEjercicio;
   unidad: UnidadEjercicio;
+  permiteMetros?: boolean;
   imagen: ClaveImagenMusculo;
   musculos: string;
   pesoCorporal?: boolean;
@@ -93,7 +97,7 @@ const e = (
   guiaKey: string,
   imagen: ClaveImagenMusculo,
   musculos: string,
-  opts?: { pesoCorporal?: boolean; unidad?: UnidadEjercicio }
+  opts?: { pesoCorporal?: boolean; unidad?: UnidadEjercicio; permiteMetros?: boolean }
 ): CatalogoItem => ({
   nombre,
   grupo,
@@ -105,6 +109,7 @@ const e = (
   musculos,
   pesoCorporal: opts?.pesoCorporal ?? false,
   unidad: opts?.unidad ?? 'reps',
+  permiteMetros: opts?.permiteMetros ?? opts?.unidad === 'metros',
 });
 
 export const CATALOGO: CatalogoItem[] = [
@@ -128,6 +133,7 @@ export const CATALOGO: CatalogoItem[] = [
   e('Flexiones inclinadas', 'Pecho', 'Pecho inferior', 'Empuje corporal manos elevadas · más accesible y pecho bajo', 'compuesto', 'flexiones', 'pecho_inferior', 'Pecho inferior · Tríceps', { pesoCorporal: true }),
   e('Flexiones declinadas', 'Pecho', 'Pecho superior', 'Empuje corporal pies elevados · foco en pecho superior y hombros', 'compuesto', 'flexiones', 'pecho_superior', 'Pecho superior · Deltoides anterior', { pesoCorporal: true }),
   e('Flexiones diamante', 'Pecho', 'Pecho medio', 'Empuje manos juntas · pecho interno y fuerte trabajo de tríceps', 'compuesto', 'flexiones', 'pecho_triceps', 'Tríceps · Pecho interno', { pesoCorporal: true }),
+  e('Flexiones explosivas (con aplauso)', 'Pecho', 'Pecho medio', 'Pliometría de tren superior · potencia explosiva de pecho, hombros y tríceps', 'compuesto', 'flexiones_explosivas', 'pecho_deltoides_anterior', 'Pectoral mayor · Deltoides anterior · Tríceps', { pesoCorporal: true }),
   e('Aperturas con mancuernas', 'Pecho', 'Pecho medio', 'Aducción horizontal · máximo estiramiento del pectoral', 'aislamiento', 'aperturas_manc', 'pecho_medio', 'Pectoral mayor'),
   e('Aperturas inclinadas con mancuernas', 'Pecho', 'Pecho superior', 'Aducción inclinada · estiramiento del pecho superior', 'aislamiento', 'aperturas_manc', 'pecho_superior', 'Pecho superior'),
   e('Aperturas en máquina (pec deck)', 'Pecho', 'Pecho medio', 'Aducción guiada · tensión constante en todo el recorrido', 'aislamiento', 'pec_deck', 'pecho_medio', 'Pectoral mayor'),
@@ -243,7 +249,7 @@ export const CATALOGO: CatalogoItem[] = [
   e('Prensa horizontal', 'Piernas', 'Cuádriceps', 'Empuje sentado horizontal · muy cómoda para la espalda baja', 'compuesto', 'prensa', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos'),
   e('Prensa a una pierna (unilateral)', 'Piernas', 'Cuádriceps', 'Empuje guiado unilateral · iguala fuerza entre pierna izquierda y derecha', 'compuesto', 'prensa', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos'),
   e('Zancadas (estocadas)', 'Piernas', 'Cuádriceps', 'Unilateral dinámica · cuádriceps, glúteos y estabilidad de cadera', 'compuesto', 'zancadas', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos'),
-  e('Zancadas caminando', 'Piernas', 'Glúteos', 'Zancadas continuas · gran demanda metabólica en glúteos y cuádriceps', 'compuesto', 'zancadas', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps'),
+  e('Zancadas caminando', 'Piernas', 'Glúteos', 'Zancadas continuas · gran demanda metabólica en glúteos y cuádriceps', 'compuesto', 'zancadas', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps', { permiteMetros: true }),
   e('Zancadas inversas', 'Piernas', 'Glúteos', 'Paso hacia atrás · más amigables con las rodillas y mayor foco en glúteo', 'compuesto', 'zancadas', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps'),
   e('Peso muerto rumano', 'Piernas', 'Isquios', 'Bisagra de cadera · estiramiento profundo de isquios y glúteos', 'compuesto', 'peso_muerto_rumano', 'gluteos_isquios_lumbares', 'Isquios · Glúteos · Lumbares'),
   e('Peso muerto rumano con mancuernas', 'Piernas', 'Isquios', 'Bisagra con mancuernas · trayectoria cómoda pegada a las piernas', 'compuesto', 'peso_muerto_rumano', 'gluteos_isquios_lumbares', 'Isquios · Glúteos · Lumbares'),
@@ -257,6 +263,7 @@ export const CATALOGO: CatalogoItem[] = [
   e('Curl femoral sentado', 'Piernas', 'Isquios', 'Flexión de rodilla sentado · isquios estirados desde la cadera (altísima hipertrofia)', 'aislamiento', 'curl_femoral', 'isquios', 'Isquiotibiales'),
   e('Curl femoral a una pierna', 'Piernas', 'Isquios', 'Flexión de rodilla unilateral · foco independiente en cada isquiotibial', 'aislamiento', 'curl_femoral', 'isquios', 'Isquiotibiales'),
   e('Aductores en máquina', 'Piernas', 'Aductores', 'Aducción de cadera · cara interna del muslo y estabilidad en sentadillas', 'aislamiento', 'aductores', 'aductores', 'Aductores'),
+  e('Plancha Copenhague', 'Piernas', 'Aductores', 'Isometría lateral por tiempo · máxima fuerza de aductores, oblicuos y prevención de pubalgia', 'aislamiento', 'plancha_copenhague', 'aductores', 'Aductores · Oblicuos · Core lateral', { pesoCorporal: true, unidad: 'tiempo' }),
   e('Hip thrust con barra', 'Piernas', 'Glúteos', 'Extensión de cadera con espalda apoyada · máxima activación del glúteo mayor', 'compuesto', 'hip_thrust', 'gluteos', 'Glúteos · Isquios'),
   e('Hip thrust en máquina', 'Piernas', 'Glúteos', 'Empuje de cadera guiado · montaje rápido y tensión estable en glúteos', 'compuesto', 'hip_thrust', 'gluteos', 'Glúteos'),
   e('Hip thrust a una pierna', 'Piernas', 'Glúteos', 'Empuje unilateral · glúteo mayor y estabilizadores de pelvis', 'compuesto', 'hip_thrust', 'gluteos', 'Glúteos'),
@@ -290,6 +297,18 @@ export const CATALOGO: CatalogoItem[] = [
   e('Pallof press', 'Core', 'Estabilidad', 'Anti-rotación en polea · fortalece oblicuos y protege la columna', 'aislamiento', 'pallof', 'abdominales_oblicuos', 'Oblicuos · Core profundo'),
   e('Leñador en polea (woodchopper)', 'Core', 'Oblicuos', 'Rotación diagonal en cable · potencia de oblicuos y core funcional', 'aislamiento', 'woodchopper', 'abdominales_oblicuos', 'Oblicuos · Core'),
   e('Dead bug', 'Core', 'Estabilidad', 'Estabilidad lumbo-pélvica · enseña a activar el abdomen sin arquear la espalda', 'aislamiento', 'dead_bug', 'abdominales_oblicuos', 'Core profundo · Abdominales', { pesoCorporal: true }),
+
+  // ================= PLIOMETRÍA =================
+  e('Saltos al cajón (box jump)', 'Pliometría', 'Saltos verticales', 'Salto explosivo al cajón · potencia de extensión de cadera, cuádriceps y glúteos', 'compuesto', 'box_jump', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos de longitud (broad jump)', 'Pliometría', 'Saltos horizontales', 'Salto horizontal máximo · potencia explosiva de glúteos, isquios y cuádriceps', 'compuesto', 'broad_jump', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps · Isquios · Pantorrillas', { pesoCorporal: true, permiteMetros: true }),
+  e('Saltos con sentadilla (jump squat)', 'Pliometría', 'Saltos verticales', 'Sentadilla explosiva con salto · potencia vertical de piernas', 'compuesto', 'jump_squat', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos con zancada alterna (lunge jumps)', 'Pliometría', 'Saltos verticales', 'Pliometría unilateral · potencia, coordinación y resistencia de piernas', 'compuesto', 'lunge_jumps', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Estabilidad', { pesoCorporal: true }),
+  e('Saltos en profundidad (depth jump)', 'Pliometría', 'Saltos verticales', 'Pliometría reactiva desde cajón · fuerza reactiva de tendón y salto vertical', 'compuesto', 'depth_jump', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos laterales (skater jumps)', 'Pliometría', 'Agilidad', 'Desplazamiento lateral explosivo · glúteo medio, estabilidad de rodilla y agilidad', 'compuesto', 'skater_jumps', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos a una pierna (single-leg hop)', 'Pliometría', 'Saltos horizontales', 'Salto unilateral · potencia elástica de tobillo, pantorrillas y pierna', 'compuesto', 'single_leg_hop', 'pantorrillas', 'Pantorrillas · Cuádriceps · Glúteos', { pesoCorporal: true, permiteMetros: true }),
+  e('Saltos a la cuerda (comba)', 'Pliometría', 'Agilidad', 'Pliometría rítmica por tiempo · resistencia de pantorrillas, coordinación y cardio', 'aislamiento', 'salto_cuerda', 'pantorrillas', 'Pantorrillas · Core · Hombros', { pesoCorporal: true, unidad: 'tiempo' }),
+  e('Lanzamiento de balón medicinal (slam)', 'Pliometría', 'Potencia tren superior', 'Lanzamiento explosivo al suelo · potencia de core, dorsales y hombros', 'compuesto', 'medball_slam', 'abdominales_oblicuos', 'Core · Dorsales · Hombros'),
+  e('Pase de pecho con balón medicinal', 'Pliometría', 'Potencia tren superior', 'Empuje explosivo contra pared · potencia horizontal de pecho y tríceps', 'compuesto', 'medball_chest', 'pecho_deltoides_anterior', 'Pectoral mayor · Tríceps · Deltoides anterior'),
 
   // ================= OTROS =================
   e('Farmer walk (paseo del granjero)', 'Otros', 'Fuerza / Agarre', 'Transporte pesado por metros o tiempo · agarre, trapecios y core', 'compuesto', 'farmer_walk', 'cuerpo_completo', 'Antebrazos · Trapecio · Core · Piernas', { unidad: 'metros' }),

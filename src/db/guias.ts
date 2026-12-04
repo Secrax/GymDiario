@@ -12,7 +12,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   /* ===================== PECHO ===================== */
   press_banca_barra: {
     instrucciones:
-      '• Acuéstate con los ojos ====, pies firmes en el suelo y glúteos siempre pegados al banco.\n' +
+      '• Acuéstate con los ojos ==justo debajo de la barra==, pies firmes en el suelo y glúteos siempre pegados al banco.\n' +
       '• Junta y baja los omóplatos (**retracción escapular**) formando un ligero arco natural en la espalda.\n' +
       '• Toma la barra un poco más ancho que tus hombros, bájala controlada hasta tocar la **parte baja del pecho** (esternón) y empuja hacia arriba y levemente atrás.',
     cuidados:
@@ -51,7 +51,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   },
   press_inclinado: {
     instrucciones:
-      '• Ajusta el banco a una inclinación de ==== (no más alto, o pasará a ser hombro).\n' +
+      '• Ajusta el banco a una inclinación de ==30° a 45°== (no más alto, o pasará a ser hombro).\n' +
       '• Mantén el pecho orgulloso y escápulas retraídas contra el respaldo.\n' +
       '• Baja la barra o mancuernas hacia la **parte alta del pecho** (bajo la clavícula) y empuja firme hasta extender sin perder la postura de los hombros.',
     cuidados:
@@ -172,7 +172,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   dominadas: {
     instrucciones:
       '• Cuélgate con los brazos extendidos, activa el abdomen y **baja primero los hombros** (depresión escapular).\n' +
-      '• Tracciona pensando en ====, subiendo el pecho hacia la barra hasta pasar el mentón.\n' +
+      '• Tracciona pensando en ==llevar los codos hacia los bolsillos==, subiendo el pecho hacia la barra hasta pasar el mentón.\n' +
       '• Baja controlado en **2–3 segundos** hasta estirar por completo.',
     cuidados:
       '• __Evita el balanceo (kipping)__ y no estires el cuello desesperadamente para pasar la barra.\n' +
@@ -353,7 +353,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   elev_laterales: {
     instrucciones:
       '• De pie o sentado, inclina apenas el torso adelante (5°–10°) y lleva los brazos a los lados ligeramente **adelantados (~20°–30°, plano escapular)**.\n' +
-      '• Sube pensando en ====, no solo hacia el techo, hasta la altura de los hombros.\n' +
+      '• Sube pensando en ==empujar el peso hacia las paredes laterales==, no solo hacia el techo, hasta la altura de los hombros.\n' +
       '• Baja en 2–3 segundos sin dejar caer los brazos de golpe.',
     cuidados:
       '• __No subas los hombros hacia las orejas__ (eso activa el trapecio y le quita trabajo al deltoides lateral).\n' +
@@ -619,8 +619,8 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
       '• Evita que la rodilla delantera se meta hacia adentro al subir.\n' +
       '• No empujes con la pierna trasera ni hiperextiendas la lumbar.',
     variantes:
-      '• ==Enfoque en GLÚTEOS e ISQUIOS====inclina el torso hacia adelante__ (~20°–30°) y lleva la cadera **hacia atrás** al bajar (la tibia delantera queda casi vertical).\n' +
-      '• ==Enfoque en CUÁDRICEPS====torso más vertical__ y baja recto dejando que la **rodilla avance** cómodamente sobre la punta del pie.\n' +
+      '• ==Enfoque en GLÚTEOS e ISQUIOS==: __inclina el torso hacia adelante__ (~20°–30°) y lleva la cadera **hacia atrás** al bajar (la tibia delantera queda casi vertical).\n' +
+      '• ==Enfoque en CUÁDRICEPS==: __torso más vertical__ y baja recto dejando que la **rodilla avance** cómodamente sobre la punta del pie.\n' +
       '• ==Una sola mancuerna (mano contraria a la pierna delantera)==: permite sujetarte con la mano libre para tener estabilidad total y cargar más peso.',
   },
   sentadilla_hack: {
@@ -676,7 +676,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   peso_muerto_rumano: {
     instrucciones:
       '• Empieza de pie con barra o mancuernas pegadas a los muslos y las rodillas **ligeramente flexionadas** (fijas en ~15°).\n' +
-      '• Inicia el movimiento empujando la ==== (como cerrando una puerta con el glúteo) mientras bajas el peso pegado a tus piernas.\n' +
+      '• Inicia el movimiento empujando la ==cadera hacia atrás== (como cerrando una puerta con el glúteo) mientras bajas el peso pegado a tus piernas.\n' +
       '• Baja solo hasta donde tu cadera deje de ir atrás (suele ser debajo de la rodilla o media canilla) y sube apretando **glúteos e isquios**.',
     cuidados:
       '• __No bajes doblando la espalda__ solo para tocar el suelo: cuando la cadera frena, ahí termina tu rango.\n' +
@@ -783,7 +783,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   pantorrillas: {
     instrucciones:
       '• Apoya la parte delantera del pie (metatarso) en el borde del escalón o plataforma.\n' +
-      '• Baja los talones **lo máximo posible** y haz una ==== para eliminar el rebote del tendón de Aquiles.\n' +
+      '• Baja los talones **lo máximo posible** y haz una ==pausa de 1–2 segundos abajo== para eliminar el rebote del tendón de Aquiles.\n' +
       '• Sube todo lo que puedas apretando fuerte arriba.',
     cuidados:
       '• __No rebotes rápido__: el tendón de Aquiles funciona como un resorte y si rebotas el músculo casi no trabaja.\n' +
@@ -819,7 +819,7 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
   },
   crunch: {
     instrucciones:
-      '• Acostado boca arriba con rodillas dobladas, enfócate en ==== (flexionar la columna dorsal), despegando los hombros del suelo.\n' +
+      '• Acostado boca arriba con rodillas dobladas, enfócate en ==acercar las costillas a la pelvis== (flexionar la columna dorsal), despegando los hombros del suelo.\n' +
       '• Exhala fuerte al subir, aguanta 1 segundo y baja lento.',
     cuidados:
       '• __No tires del cuello con las manos__: coloca los dedos suavemente detrás de las orejas o cruzados en el pecho.\n' +
@@ -1068,5 +1068,156 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
     variantes:
       '• ==Empuje pesado (10–20 m)==: fuerza y potencia de **piernas y glúteos**.\n' +
       '• ==Arrastre hacia atrás==: excelente para **cuádriceps y salud de rodillas** con cero dolor muscular excéntrico.',
+  },
+
+  /* ===================== NUEVOS: COPENHAGUE Y PLIOMETRÍA ===================== */
+  flexiones_explosivas: {
+    instrucciones:
+      '• Colócate en posición de flexión con el cuerpo en **línea recta** y manos firmes al ancho de hombros.\n' +
+      '• Baja controlado hasta casi rozar el suelo con el pecho y **empuja explosivamente** despegando las manos del suelo (puedes dar un aplauso rápido en el aire).\n' +
+      '• Aterriza absorbiendo el impacto ==doblando inmediatamente los codos== para proteger muñecas y hombros.',
+    cuidados:
+      '• __No aterrices con los brazos bloqueados__: entra suave en la siguiente flexión.\n' +
+      '• Mantén abdomen y glúteos apretados para que no se hunda la zona lumbar.\n' +
+      '• Prioriza **velocidad y altura** por sobre hacer muchas repeticiones fatigado (series de 3–8 reps con buen descanso).',
+    variantes:
+      '• ==Flexiones pliométricas en banco (manos elevadas)==: más accesibles para ganar explosividad antes de pasar al suelo.\n' +
+      '• ==Con aplauso==: máxima potencia de empuje de **pecho y tríceps**.\n' +
+      '• ==Despegue sin aplauso (aterrizando sobre discos o steps)==: gran transferencia de potencia horizontal.',
+  },
+  plancha_copenhague: {
+    instrucciones:
+      '• Acuéstate de costado junto a un banco estable, apoya el **antebrazo inferior** justo debajo del hombro y coloca la cara interna de la **pierna superior** sobre el banco.\n' +
+      '• Eleva la cadera empujando con la pierna apoyada hasta formar una **línea recta de cabeza a tobillo**, dejando la pierna inferior suspendida en el aire.\n' +
+      '• Sostén el tiempo objetivo respirando parejo y repite exactamente el mismo tiempo por el otro lado.',
+    cuidados:
+      '• __Empieza progresivo__: los aductores son muy exigidos en este ejercicio; si sientes tirón en la ingle, apoya la **rodilla** en vez del tobillo.\n' +
+      '• __No dejes caer la cadera__ ni gires el pecho hacia el suelo.\n' +
+      '• Mantén el hombro de apoyo activo y alejado de la oreja.',
+    variantes:
+      '• ==Palanca corta (rodilla superior sobre el banco)==: versión ideal para empezar y construir fuerza sin sobrecargar la ingle.\n' +
+      '• ==Palanca larga (pie/tobillo superior sobre el banco)==: máxima exigencia para **aductores y oblicuos**.\n' +
+      '• ==Dinámica (subiendo y bajando la pierna inferior)==: suma reto de estabilidad pélvica y prevención de pubalgia.',
+  },
+  box_jump: {
+    instrucciones:
+      '• Párate frente a un cajón firme a ~30–40 cm de distancia, pies al ancho de cadera.\n' +
+      '• Haz un rápido contramovimiento llevando la **cadera atrás y brazos atrás**, y explota hacia arriba extendiendo tobillos, rodillas y cadera a la vez.\n' +
+      '• Aterriza **suave y silencioso** sobre el cajón con toda la planta del pie (rodillas alineadas, sin colapsar adentro), ponte de pie y __baja caminando__ (no saltando atrás).',
+    cuidados:
+      '• __Baja paso a paso del cajón__: saltar hacia atrás repetidamente sobrecarga el tendón de Aquiles sin añadir beneficio.\n' +
+      '• Usa una altura que te permita aterrizar con la cadera alta (en media sentadilla), no encogido al máximo.\n' +
+      '• Realiza series cortas (**3–6 reps**) descansando bien para entrenar ==potencia real==, no fatiga.',
+    variantes:
+      '• ==Salto desde pausa (sin rebote)==: exige máxima producción de fuerza desde cero.\n' +
+      '• ==Unilateral (a una pierna en cajón bajo)==: excelente para fuerza explosiva y estabilidad de rodilla.',
+  },
+  broad_jump: {
+    instrucciones:
+      '• Párate con pies al ancho de cadera, lleva los brazos hacia atrás mientras flexionas cadera y rodillas.\n' +
+      '• Impúlsate **hacia adelante y arriba** (~45°) proyectando los brazos al frente y extendiendo completamente piernas y glúteos.\n' +
+      '• Aterriza estable absorbiendo el impacto con rodillas semiflexionadas y la cadera atrás; puedes medirlo en **reps** o en **metros recorridos**.',
+    cuidados:
+      '• __Aterriza con rodillas firmes en línea con los pies__ (evita que colapsen hacia adentro).\n' +
+      '• Hazlo sobre superficie con buen agarre (caucho, pasto o colchoneta firme) para no resbalar.',
+    variantes:
+      '• ==Saltos continuos (por metros)==: enlaza 3–5 saltos seguidos buscando cubrir la máxima distancia con control.\n' +
+      '• ==Salto único con pausa y medición==: ideal para medir progreso de potencia horizontal semana a semana.',
+  },
+  jump_squat: {
+    instrucciones:
+      '• Colócate en posición de sentadilla (peso corporal o carga muy ligera), baja controlado hasta ~media sentadilla o paralelo.\n' +
+      '• Invierte el movimiento con **máxima velocidad** saltando lo más alto posible.\n' +
+      '• Aterriza suave en puntas pasando a toda la planta y amortiguando con rodillas y cadera.',
+    cuidados:
+      '• __Evita cargas pesadas__: si usas mancuernas o chaleco, que sea ligero (10%–20% de tu peso) para mantener la velocidad explosiva.\n' +
+      '• No aterrices rígido ni con rodillas hacia adentro.',
+    variantes:
+      '• ==Con pausa abajo (2 seg)==: elimina el reflejo elástico y desarrolla pura fuerza concéntrica.\n' +
+      '• ==Continuos con rebote rápido==: mayor enfoque en potencia reactiva de **cuádriceps y pantorrillas**.',
+  },
+  lunge_jumps: {
+    instrucciones:
+      '• Parte en posición de zancada (una pierna adelante y otra atrás, ambas rodillas a ~90°).\n' +
+      '• Impúlsate explosivamente hacia arriba, **cambia las piernas en el aire** y aterriza suave en la zancada contraria.\n' +
+      '• Usa el braceo coordinado (como al correr) para equilibrar y ganar altura.',
+    cuidados:
+      '• __No golpees la rodilla trasera__ contra el suelo al aterrizar.\n' +
+      '• Mantén el torso firme y la rodilla delantera estable sin tambalear hacia adentro.',
+    variantes:
+      '• ==Con pausa de 1 segundo entre saltos==: mucho mayor control de rodilla y calidad técnica.\n' +
+      '• ==Sin cambiar de pierna (split squat jump)==: repite con el mismo lado para aislar una pierna antes de cambiar.',
+  },
+  depth_jump: {
+    instrucciones:
+      '• Párate sobre un cajón bajo a medio (25–45 cm). Da un paso al frente para **dejarte caer** (no saltes hacia arriba al bajar).\n' +
+      '• Apenas tus pies toquen el suelo, ==rebota lo más rápido y alto posible== minimizando el tiempo de contacto con el piso.\n' +
+      '• Aterriza controlado y descansa bien entre repeticiones.',
+    cuidados:
+      '• __Ejercicio pliométrico avanzado__: requiere buena base de fuerza en sentadilla y tobillos sanos.\n' +
+      '• __No uses un cajón demasiado alto__: si tus talones golpean fuerte o te hundes mucho al caer, baja la altura.\n' +
+      '• Mantén volumen bajo (**3–5 reps por serie**).',
+    variantes:
+      '• ==Drop landing (solo caída y aterrizaje inmóvil)==: primer paso perfecto para aprender a absorber impacto antes de rebotar.\n' +
+      '• ==Depth jump hacia cajón o en longitud==: transfiere la reactividad a salto vertical u horizontal.',
+  },
+  skater_jumps: {
+    instrucciones:
+      '• Apoyado sobre una pierna, empuja lateralmente de forma explosiva **hacia el costado contrario** (como un patinador).\n' +
+      '• Aterriza sobre la otra pierna amortiguando suave con cadera atrás y manteniendo el equilibrio **1 segundo** antes de volver al otro lado.\n' +
+      '• Acompaña con los brazos de forma natural.',
+    cuidados:
+      '• __Fija la rodilla de aterrizaje__: evita que se hunda hacia adentro al frenar el impulso lateral.\n' +
+      '• Empieza con saltos moderados y amplía la distancia conforme domines la estabilidad.',
+    variantes:
+      '• ==Con pausa (stick)==: máxima estabilidad de **glúteo medio, rodilla y tobillo**.\n' +
+      '• ==Rítmicos y continuos==: añade componente de agilidad y acondicionamiento.',
+  },
+  single_leg_hop: {
+    instrucciones:
+      '• Párate sobre una sola pierna, haz una ligera flexión y **salta hacia adelante** impulsándote fuerte desde tobillo, rodilla y cadera.\n' +
+      '• Aterriza estable sobre la **misma pierna** absorbiendo el impacto con rodilla alineada; puedes hacerlo por repeticiones o cubrir una distancia en **metros**.',
+    cuidados:
+      '• __Comienza con saltos cortos y controlados__: la carga en tobillo y rodilla es unilateral.\n' +
+      '• Iguala siempre la cantidad de saltos o metros en ambas piernas.',
+    variantes:
+      '• ==Con pausa en cada aterrizaje==: enfocado en estabilidad y control neuromuscular.\n' +
+      '• ==Saltos continuos reactivos (por metros)==: máxima potencia elástica de **pantorrilla y pierna**.',
+  },
+  salto_cuerda: {
+    instrucciones:
+      '• Mantén los codos pegados a los costados y gira la cuerda únicamente con las **muñecas** (no con los hombros).\n' +
+      '• Da saltos cortos y ligeros (apenas 2–3 cm del suelo) cayendo sobre el **antepié** con rodillas ligeramente blandas.\n' +
+      '• Registra cada serie por **tiempo (segundos)** o por número de saltos.',
+    cuidados:
+      '• __Evita saltar demasiado alto o caer sobre los talones__: desgasta innecesariamente las canillas y rodillas.\n' +
+      '• Ajusta el largo de la cuerda (pisándola al centro, los mangos deben llegar a la altura de tus axilas).',
+    variantes:
+      '• ==Salto alterno (boxeador)==: reduce impacto y permite aguantar mucho más tiempo.\n' +
+      '• ==Saltos dobles (double-unders)==: explosividad intensa de **pantorrillas y coordinación**.',
+  },
+  medball_slam: {
+    instrucciones:
+      '• Toma un balón medicinal (preferiblemente sin rebote / slam ball), elévalo **sobre la cabeza** extendiendo todo el cuerpo y poniéndote casi en puntas de pie.\n' +
+      '• Lanza el balón **con máxima violencia contra el suelo** frente a tus pies usando abdomen, dorsales y flexión de cadera.\n' +
+      '• Recógelo doblando las piernas (espalda recta) y repite.',
+    cuidados:
+      '• __Verifica que el balón no rebote fuerte__ antes de lanzarlo con todo para evitar golpes en la cara.\n' +
+      '• No redondees la lumbar al recogerlo del piso.',
+    variantes:
+      '• ==Slam rotacional (de lado a lado)==: potencia explosiva brutal para **oblicuos**.\n' +
+      '• ==De rodillas==: aísla la potencia del **core y tren superior**.',
+  },
+  medball_chest: {
+    instrucciones:
+      '• Párate frente a una pared sólida (a 1,5–2 m), sostén el balón medicinal pegado al pecho con los **codos a ~45°**.\n' +
+      '• Empuja el balón **explosivamente contra la pared** extendiendo rápido pecho, hombros y tríceps.\n' +
+      '• Recíbelo amortiguando hacia el pecho y vuelve a lanzar.',
+    cuidados:
+      '• __Usa una pared resistente__ (concreto/ladrillo, nunca tabique liviano).\n' +
+      '• Mantén el abdomen firme y un pie ligeramente adelantado para no inclinarte atrás.',
+    variantes:
+      '• ==Acostado boca arriba lanzando al techo (o con compañero)==: transferencia directa a la velocidad del **press banca**.\n' +
+      '• ==Con un paso explosivo adelante==: suma potencia de todo el cuerpo.',
   },
 };

@@ -119,6 +119,7 @@ export function resolverClaveImagen(
   if (g.includes('hombro')) return 'deltoides_anterior_lateral';
   if (g.includes('brazo')) return 'biceps';
   if (g.includes('pierna')) return 'cuadriceps_gluteos';
+  if (g.includes('pliometr') || s.includes('salto')) return 'cuadriceps_gluteos';
   if (g.includes('core')) return 'abdominales_oblicuos';
   return 'cuerpo_completo';
 }

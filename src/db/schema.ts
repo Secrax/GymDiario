@@ -1,11 +1,12 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
-import { CATALOGO } from './catalogo';
+import { CATALOGO, type UnidadEjercicio } from './catalogo';
 import { GUIAS } from './guias';
 import { hoyISO } from '@/utils/fecha';
 import { normalizarTexto } from '@/utils/texto';
+import { parsearRango } from '@/utils/progresion';
 
 export const DB_NAME = 'gymdiario.db';
-const DB_VERSION = 4;
+const DB_VERSION = 5;
 
 async function columnaExiste(db: SQLiteDatabase, tabla: string, col: string) {
   const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tabla})`);
@@ -28,6 +29,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         enfoque TEXT NOT NULL DEFAULT '',
         tipo TEXT NOT NULL DEFAULT 'aislamiento',
         unidad TEXT NOT NULL DEFAULT 'reps',
+        permite_metros INTEGER NOT NULL DEFAULT 0,
         imagen TEXT NOT NULL DEFAULT '',
         musculos TEXT NOT NULL DEFAULT '',
         peso_corporal INTEGER NOT NULL DEFAULT 0,
@@ -48,7 +50,9 @@ export async function migrarDb(db: SQLiteDatabase) {
         ejercicio_id INTEGER NOT NULL REFERENCES ejercicio(id) ON DELETE CASCADE,
         orden INTEGER NOT NULL DEFAULT 0,
         series_obj INTEGER NOT NULL DEFAULT 3,
-        reps_obj TEXT NOT NULL DEFAULT '10',
+        reps_obj TEXT NOT NULL DEFAULT '8-10',
+        reps_min INTEGER NOT NULL DEFAULT 8,
+        reps_max INTEGER NOT NULL DEFAULT 10,
         unidad TEXT NOT NULL DEFAULT 'reps',
         kg_obj REAL,
         series_detalle TEXT NOT NULL DEFAULT '',
@@ -91,14 +95,15 @@ export async function migrarDb(db: SQLiteDatabase) {
           const g = GUIAS[item.guiaKey];
           await db.runAsync(
             `INSERT INTO ejercicio
-              (nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+              (nombre, grupo, subgrupo, enfoque, tipo, unidad, permite_metros, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
             item.nombre,
             item.grupo,
             item.subgrupo,
             item.enfoque,
             item.tipo,
             item.unidad,
+            item.permiteMetros ? 1 : 0,
             item.imagen,
             item.musculos,
             item.pesoCorporal ? 1 : 0,
@@ -109,7 +114,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         }
       });
     }
-    version = 4;
+    version = 5;
   }
 
   if (version < 2) {
@@ -234,6 +239,102 @@ export async function migrarDb(db: SQLiteDatabase) {
     });
 
     version = 4;
+  }
+
+  if (version < 5) {
+    if (!(await columnaExiste(db, 'ejercicio', 'permite_metros'))) {
+      await db.execAsync('ALTER TABLE ejercicio ADD COLUMN permite_metros INTEGER NOT NULL DEFAULT 0;');
+    }
+    if (!(await columnaExiste(db, 'rutina_ejercicio', 'reps_min'))) {
+      await db.execAsync('ALTER TABLE rutina_ejercicio ADD COLUMN reps_min INTEGER NOT NULL DEFAULT 8;');
+    }
+    if (!(await columnaExiste(db, 'rutina_ejercicio', 'reps_max'))) {
+      await db.execAsync('ALTER TABLE rutina_ejercicio ADD COLUMN reps_max INTEGER NOT NULL DEFAULT 10;');
+    }
+
+    // Backfill de rangos (reps_min / reps_max) para rutinas existentes
+    const rutinas = await db.getAllAsync<{ id: number; reps_obj: string; unidad: string }>(
+      'SELECT id, reps_obj, unidad FROM rutina_ejercicio'
+    );
+    await db.withTransactionAsync(async () => {
+      for (const r of rutinas) {
+        const u: UnidadEjercicio =
+          r.unidad === 'tiempo' || r.unidad === 'metros' ? r.unidad : 'reps';
+        const rango = parsearRango(r.reps_obj, u);
+        await db.runAsync(
+          'UPDATE rutina_ejercicio SET reps_min = ?, reps_max = ?, reps_obj = ? WHERE id = ?',
+          rango.min,
+          rango.max,
+          rango.min === rango.max ? String(rango.min) : `${rango.min}-${rango.max}`,
+          r.id
+        );
+      }
+    });
+
+    // Asegurar permite_metros=1 en personalizados creados en metros
+    await db.execAsync("UPDATE ejercicio SET permite_metros = 1 WHERE unidad = 'metros';");
+
+    // Sincronizar catálogo completo (Pliometría, Plancha Copenhague, Flexiones explosivas, permite_metros y guías corregidas)
+    const existentes = await db.getAllAsync<{ id: number; nombre: string; personalizado: number }>(
+      'SELECT id, nombre, personalizado FROM ejercicio'
+    );
+    const porNombre = new Map<string, { id: number; personalizado: number }>();
+    for (const e of existentes) {
+      porNombre.set(normalizarTexto(e.nombre), { id: e.id, personalizado: e.personalizado });
+    }
+
+    await db.withTransactionAsync(async () => {
+      for (const item of CATALOGO) {
+        const g = GUIAS[item.guiaKey];
+        const clave = normalizarTexto(item.nombre);
+        const ex = porNombre.get(clave);
+        if (ex) {
+          if (ex.personalizado === 0) {
+            await db.runAsync(
+              `UPDATE ejercicio
+                  SET grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, unidad = ?,
+                      permite_metros = ?, imagen = ?, musculos = ?, peso_corporal = ?,
+                      instrucciones = ?, cuidados = ?, variantes = ?
+                WHERE id = ?`,
+              item.grupo,
+              item.subgrupo,
+              item.enfoque,
+              item.tipo,
+              item.unidad,
+              item.permiteMetros ? 1 : 0,
+              item.imagen,
+              item.musculos,
+              item.pesoCorporal ? 1 : 0,
+              g?.instrucciones ?? '',
+              g?.cuidados ?? '',
+              g?.variantes ?? '',
+              ex.id
+            );
+          }
+        } else {
+          await db.runAsync(
+            `INSERT INTO ejercicio
+              (nombre, grupo, subgrupo, enfoque, tipo, unidad, permite_metros, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+            item.nombre,
+            item.grupo,
+            item.subgrupo,
+            item.enfoque,
+            item.tipo,
+            item.unidad,
+            item.permiteMetros ? 1 : 0,
+            item.imagen,
+            item.musculos,
+            item.pesoCorporal ? 1 : 0,
+            g?.instrucciones ?? '',
+            g?.cuidados ?? '',
+            g?.variantes ?? ''
+          );
+        }
+      }
+    });
+
+    version = 5;
   }
 
   // Asegurar fecha_inicio para el mapa de calendario y racha (desde que usa la app)

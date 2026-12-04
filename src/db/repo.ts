@@ -1,6 +1,7 @@
 import type { SQLiteDatabase } from 'expo-sqlite';
 import type { GrupoMuscular, TipoEjercicio, UnidadEjercicio } from './catalogo';
 import { hoyISO } from '@/utils/fecha';
+import { parsearRango } from '@/utils/progresion';
 import {
   PERFIL_DEFECTO,
   type NivelUsuario,
@@ -16,6 +17,7 @@ export interface Ejercicio {
   enfoque: string;
   tipo: TipoEjercicio;
   unidad: UnidadEjercicio;
+  permite_metros: number;
   imagen: string;
   musculos: string;
   peso_corporal: number;
@@ -33,6 +35,7 @@ export interface EjercicioInput {
   enfoque?: string;
   tipo: TipoEjercicio;
   unidad?: UnidadEjercicio;
+  permiteMetros?: boolean;
   imagen?: string;
   musculos?: string;
   pesoCorporal?: boolean;
@@ -59,6 +62,8 @@ export interface RutinaEjercicio {
   orden: number;
   series_obj: number;
   reps_obj: string;
+  reps_min: number;
+  reps_max: number;
   unidad: UnidadEjercicio;
   kg_obj: number | null;
   series_detalle: string;
@@ -68,6 +73,7 @@ export interface RutinaEjercicio {
   subgrupo: string;
   enfoque: string;
   tipo: TipoEjercicio;
+  permite_metros: number;
   imagen: string;
   musculos: string;
   peso_corporal: number;
@@ -132,16 +138,19 @@ export function obtenerEjercicio(db: SQLiteDatabase, id: number) {
 }
 
 export async function crearEjercicio(db: SQLiteDatabase, d: EjercicioInput) {
+  const unidad = d.unidad ?? 'reps';
+  const permiteMetros = (d.permiteMetros ?? unidad === 'metros') ? 1 : 0;
   const r = await db.runAsync(
     `INSERT INTO ejercicio
-      (nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
+      (nombre, grupo, subgrupo, enfoque, tipo, unidad, permite_metros, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 1)`,
     d.nombre.trim(),
     d.grupo,
     (d.subgrupo ?? '').trim(),
     (d.enfoque ?? '').trim(),
     d.tipo,
-    d.unidad ?? 'reps',
+    unidad,
+    permiteMetros,
     (d.imagen ?? '').trim(),
     (d.musculos ?? '').trim(),
     d.pesoCorporal ? 1 : 0,
@@ -153,10 +162,12 @@ export async function crearEjercicio(db: SQLiteDatabase, d: EjercicioInput) {
 }
 
 export async function editarEjercicio(db: SQLiteDatabase, id: number, d: EjercicioInput) {
+  const unidad = d.unidad ?? 'reps';
+  const permiteMetros = (d.permiteMetros ?? unidad === 'metros') ? 1 : 0;
   await db.runAsync(
     `UPDATE ejercicio
         SET nombre = ?, grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, unidad = ?,
-            imagen = ?, musculos = ?, peso_corporal = ?,
+            permite_metros = ?, imagen = ?, musculos = ?, peso_corporal = ?,
             instrucciones = ?, cuidados = ?, variantes = ?
       WHERE id = ?`,
     d.nombre.trim(),
@@ -164,7 +175,8 @@ export async function editarEjercicio(db: SQLiteDatabase, id: number, d: Ejercic
     (d.subgrupo ?? '').trim(),
     (d.enfoque ?? '').trim(),
     d.tipo,
-    d.unidad ?? 'reps',
+    unidad,
+    permiteMetros,
     (d.imagen ?? '').trim(),
     (d.musculos ?? '').trim(),
     d.pesoCorporal ? 1 : 0,
@@ -210,7 +222,7 @@ export async function guardarDia(db: SQLiteDatabase, dia: number, nombre: string
 
 export function listarRutinaDia(db: SQLiteDatabase, dia: number) {
   return db.getAllAsync<RutinaEjercicio>(
-    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.imagen, e.musculos,
+    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.permite_metros, e.imagen, e.musculos,
             e.peso_corporal, e.instrucciones, e.cuidados, e.variantes
        FROM rutina_ejercicio re JOIN ejercicio e ON e.id = re.ejercicio_id
       WHERE re.dia = ? ORDER BY re.orden, re.id`,
@@ -220,7 +232,7 @@ export function listarRutinaDia(db: SQLiteDatabase, dia: number) {
 
 export async function listarTodaRutina(db: SQLiteDatabase): Promise<Record<number, RutinaEjercicio[]>> {
   const rows = await db.getAllAsync<RutinaEjercicio>(
-    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.imagen, e.musculos,
+    `SELECT re.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.permite_metros, e.imagen, e.musculos,
             e.peso_corporal, e.instrucciones, e.cuidados, e.variantes
        FROM rutina_ejercicio re JOIN ejercicio e ON e.id = re.ejercicio_id
       ORDER BY re.dia, re.orden, re.id`
@@ -247,21 +259,30 @@ export async function agregarARutina(
   dia: number,
   ejercicioId: number,
   series = 3,
-  reps = '10',
+  reps = '8-10',
   kgObj: number | null = null,
-  unidad: UnidadEjercicio = 'reps'
+  unidad: UnidadEjercicio = 'reps',
+  repsMin?: number,
+  repsMax?: number
 ) {
+  const parsed = parsearRango(reps, unidad);
+  const rMin = Math.max(1, Math.round(repsMin ?? parsed.min));
+  const rMax = Math.max(rMin, Math.round(repsMax ?? parsed.max));
+  const repsObj = rMin === rMax ? String(rMin) : `${rMin}-${rMax}`;
+
   const max = await db.getFirstAsync<{ m: number | null }>(
     'SELECT MAX(orden) AS m FROM rutina_ejercicio WHERE dia = ?',
     dia
   );
   await db.runAsync(
-    'INSERT INTO rutina_ejercicio (dia, ejercicio_id, orden, series_obj, reps_obj, unidad, kg_obj) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    'INSERT INTO rutina_ejercicio (dia, ejercicio_id, orden, series_obj, reps_obj, reps_min, reps_max, unidad, kg_obj) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
     dia,
     ejercicioId,
     (max?.m ?? -1) + 1,
     series,
-    reps,
+    repsObj,
+    rMin,
+    rMax,
     unidad,
     kgObj
   );
@@ -275,13 +296,22 @@ export async function editarRutinaEjercicio(
   notas: string,
   kgObj: number | null,
   seriesDetalle?: SerieInput[] | null,
-  unidad: UnidadEjercicio = 'reps'
+  unidad: UnidadEjercicio = 'reps',
+  repsMin?: number,
+  repsMax?: number
 ) {
+  const parsed = parsearRango(reps, unidad);
+  const rMin = Math.max(1, Math.round(repsMin ?? parsed.min));
+  const rMax = Math.max(rMin, Math.round(repsMax ?? parsed.max));
+  const repsObj = rMin === rMax ? String(rMin) : `${rMin}-${rMax}`;
+
   if (seriesDetalle !== undefined) {
     await db.runAsync(
-      'UPDATE rutina_ejercicio SET series_obj = ?, reps_obj = ?, unidad = ?, notas = ?, kg_obj = ?, series_detalle = ? WHERE id = ?',
+      'UPDATE rutina_ejercicio SET series_obj = ?, reps_obj = ?, reps_min = ?, reps_max = ?, unidad = ?, notas = ?, kg_obj = ?, series_detalle = ? WHERE id = ?',
       series,
-      reps,
+      repsObj,
+      rMin,
+      rMax,
       unidad,
       notas,
       kgObj,
@@ -290,9 +320,11 @@ export async function editarRutinaEjercicio(
     );
   } else {
     await db.runAsync(
-      'UPDATE rutina_ejercicio SET series_obj = ?, reps_obj = ?, unidad = ?, notas = ?, kg_obj = ? WHERE id = ?',
+      'UPDATE rutina_ejercicio SET series_obj = ?, reps_obj = ?, reps_min = ?, reps_max = ?, unidad = ?, notas = ?, kg_obj = ? WHERE id = ?',
       series,
-      reps,
+      repsObj,
+      rMin,
+      rMax,
       unidad,
       notas,
       kgObj,
@@ -319,13 +351,6 @@ export interface EjercicioSesionInput {
   ejercicioId: number;
   unidad: UnidadEjercicio;
   series: SerieInput[];
-}
-
-function resumenValores(series: SerieInput[]): string {
-  const vals = series.map((s) => s.reps);
-  const min = Math.min(...vals);
-  const max = Math.max(...vals);
-  return min === max ? String(min) : `${min}-${max}`;
 }
 
 export async function guardarSesion(
@@ -383,16 +408,15 @@ export async function guardarSesion(
 
       if ((datos.actualizarRutina ?? esNueva) && datos.dia !== null && ej.series.length > 0) {
         const maxKg = Math.max(...ej.series.map((s) => s.kg));
+        // Actualizamos peso, series realizadas y detalle SIN sobrescribir reps_min / reps_max (rango objetivo)
         await db.runAsync(
           `UPDATE rutina_ejercicio
               SET series_obj = ?,
-                  reps_obj = ?,
                   unidad = ?,
                   kg_obj = ?,
                   series_detalle = ?
             WHERE dia = ? AND ejercicio_id = ?`,
           ej.series.length,
-          resumenValores(ej.series),
           ej.unidad,
           maxKg,
           JSON.stringify(ej.series),
@@ -432,6 +456,7 @@ export function seriesDeSesion(db: SQLiteDatabase, id: number) {
       subgrupo: string;
       enfoque: string;
       tipo: TipoEjercicio;
+      permite_metros: number;
       imagen: string;
       musculos: string;
       peso_corporal: number;
@@ -440,7 +465,7 @@ export function seriesDeSesion(db: SQLiteDatabase, id: number) {
       variantes: string;
     }
   >(
-    `SELECT s.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.imagen, e.musculos,
+    `SELECT s.*, e.nombre, e.grupo, e.subgrupo, e.enfoque, e.tipo, e.permite_metros, e.imagen, e.musculos,
             e.peso_corporal, e.instrucciones, e.cuidados, e.variantes
        FROM serie s JOIN ejercicio e ON e.id = s.ejercicio_id
       WHERE s.sesion_id = ? ORDER BY s.orden_ejercicio, s.numero`,

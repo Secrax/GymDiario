@@ -60,6 +60,7 @@ export default function EjerciciosScreen() {
   const [enfoque, setEnfoque] = useState('');
   const [tipo, setTipo] = useState<TipoEjercicio>('compuesto');
   const [unidad, setUnidad] = useState<UnidadEjercicio>('reps');
+  const [permiteMetros, setPermiteMetros] = useState(false);
   const [imagenEdit, setImagenEdit] = useState('');
   const [musculosEdit, setMusculosEdit] = useState('');
   const [pesoCorporal, setPesoCorporal] = useState(false);
@@ -114,6 +115,7 @@ export default function EjerciciosScreen() {
     setEnfoque('');
     setTipo('compuesto');
     setUnidad('reps');
+    setPermiteMetros(false);
     setImagenEdit('');
     setMusculosEdit('');
     setPesoCorporal(false);
@@ -131,6 +133,7 @@ export default function EjerciciosScreen() {
     setEnfoque(e.enfoque || '');
     setTipo(e.tipo);
     setUnidad(normalizarUnidad(e.unidad));
+    setPermiteMetros(e.permite_metros === 1);
     setImagenEdit(e.imagen || '');
     setMusculosEdit(e.musculos || '');
     setPesoCorporal(e.peso_corporal === 1);
@@ -152,6 +155,7 @@ export default function EjerciciosScreen() {
       enfoque,
       tipo,
       unidad,
+      permiteMetros: permiteMetros || unidad === 'metros',
       imagen: imagenEdit,
       musculos: musculosEdit || subgrupo,
       pesoCorporal,

@@ -27,6 +27,11 @@ import {
 } from '@/utils/analisisRutina';
 import { descansoRecomendado } from '@/utils/descanso';
 import {
+  RANGOS_PREDEFINIDOS,
+  formatearRango,
+  parsearRango,
+} from '@/utils/progresion';
+import {
   formatoKg,
   formatoSerieCorta,
   nombreColumnaUnidad,
@@ -78,8 +83,9 @@ export default function DiaRutinaScreen() {
 
   const [editando, setEditando] = useState<RutinaEjercicio | null>(null);
   const [edUnidad, setEdUnidad] = useState<UnidadEjercicio>('reps');
+  const [edRepsMin, setEdRepsMin] = useState('8');
+  const [edRepsMax, setEdRepsMax] = useState('10');
   const [edSeries, setEdSeries] = useState<SerieEdit[]>([]);
-  const [edRepsObj, setEdRepsObj] = useState('10');
   const [edNotas, setEdNotas] = useState('');
 
   const cargar = useCallback(async () => {
@@ -115,8 +121,19 @@ export default function DiaRutinaScreen() {
   const onAgregarEjercicio = async (ej: Ejercicio) => {
     setModalAgregar(false);
     const u = normalizarUnidad(ej.unidad);
-    const objInicial = u === 'tiempo' ? '45' : u === 'metros' ? '30' : '10';
-    await agregarARutina(db, diaNum, ej.id, 3, objInicial, ej.peso_corporal ? 0 : null, u);
+    const rMin = u === 'tiempo' ? 30 : u === 'metros' ? 20 : ej.grupo === 'Pliometría' ? 4 : 8;
+    const rMax = u === 'tiempo' ? 60 : u === 'metros' ? 30 : ej.grupo === 'Pliometría' ? 6 : 10;
+    await agregarARutina(
+      db,
+      diaNum,
+      ej.id,
+      3,
+      `${rMin}-${rMax}`,
+      ej.peso_corporal ? 0 : null,
+      u,
+      rMin,
+      rMax
+    );
     if (!activo) {
       await guardarDia(db, diaNum, nombre, true);
       setActivo(true);
@@ -153,9 +170,14 @@ export default function DiaRutinaScreen() {
 
   const abrirEdicion = (item: RutinaEjercicio) => {
     const u = normalizarUnidad(item.unidad);
+    const fallbackRango = parsearRango(item.reps_obj, u);
+    const rMin = item.reps_min > 0 ? item.reps_min : fallbackRango.min;
+    const rMax = item.reps_max >= rMin ? item.reps_max : Math.max(rMin, fallbackRango.max);
+
     setEditando(item);
     setEdUnidad(u);
-    setEdRepsObj(item.reps_obj);
+    setEdRepsMin(String(rMin));
+    setEdRepsMax(String(rMax));
     setEdNotas(item.notas);
     const guardadas = parseSeriesDetalle(item.series_detalle);
     if (guardadas.length > 0) {
@@ -167,12 +189,26 @@ export default function DiaRutinaScreen() {
       );
     } else {
       const n = Math.max(1, item.series_obj);
-      const repBase = String(parseInt(item.reps_obj, 10) || (u === 'tiempo' ? 45 : u === 'metros' ? 30 : 10));
+      const repBase = String(rMin);
       const kgBase =
         item.kg_obj !== null && !(item.peso_corporal && item.kg_obj === 0)
           ? numATexto(item.kg_obj)
           : '';
       setEdSeries(Array.from({ length: n }, () => ({ kg: kgBase, reps: repBase })));
+    }
+  };
+
+  const cambiarUnidadEd = (nueva: UnidadEjercicio) => {
+    setEdUnidad(nueva);
+    if (nueva === 'tiempo') {
+      setEdRepsMin('30');
+      setEdRepsMax('60');
+    } else if (nueva === 'metros') {
+      setEdRepsMin('20');
+      setEdRepsMax('30');
+    } else {
+      setEdRepsMin('8');
+      setEdRepsMax('10');
     }
   };
 
@@ -183,7 +219,7 @@ export default function DiaRutinaScreen() {
   const agregarSerieEd = () => {
     setEdSeries((prev) => {
       const ult = prev[prev.length - 1];
-      return [...prev, { kg: ult?.kg ?? '', reps: ult?.reps ?? '10' }];
+      return [...prev, { kg: ult?.kg ?? '', reps: ult?.reps ?? edRepsMin }];
     });
   };
 
@@ -207,25 +243,28 @@ export default function DiaRutinaScreen() {
       }
     }
 
+    const rMinRaw = parseInt(edRepsMin.trim(), 10);
+    const rMaxRaw = parseInt(edRepsMax.trim(), 10);
+    const defMin = edUnidad === 'tiempo' ? 30 : edUnidad === 'metros' ? 20 : 8;
+    const defMax = edUnidad === 'tiempo' ? 60 : edUnidad === 'metros' ? 30 : 10;
+    const rMin = !Number.isNaN(rMinRaw) && rMinRaw > 0 ? rMinRaw : defMin;
+    const rMax = !Number.isNaN(rMaxRaw) && rMaxRaw >= rMin ? rMaxRaw : Math.max(rMin, defMax);
+
     const numSeries = Math.max(1, edSeries.length);
     const maxKg = detalle.length > 0 && (tieneAlgunPeso || esCorp) ? Math.max(...detalle.map((d) => d.kg)) : null;
-
-    let repsResumen = edRepsObj.trim() || (edUnidad === 'tiempo' ? '45' : edUnidad === 'metros' ? '30' : '10');
-    if (detalle.length > 0) {
-      const minR = Math.min(...detalle.map((d) => d.reps));
-      const maxR = Math.max(...detalle.map((d) => d.reps));
-      repsResumen = minR === maxR ? String(minR) : `${minR}-${maxR}`;
-    }
+    const rangoStr = rMin === rMax ? String(rMin) : `${rMin}-${rMax}`;
 
     await editarRutinaEjercicio(
       db,
       editando.id,
       numSeries,
-      repsResumen,
+      rangoStr,
       edNotas.trim(),
       maxKg,
       tieneAlgunPeso || esCorp ? detalle : [],
-      edUnidad
+      edUnidad,
+      rMin,
+      rMax
     );
     setEditando(null);
     cargar();
@@ -323,7 +362,12 @@ export default function DiaRutinaScreen() {
                       {item.subgrupo ? <Etiqueta texto={item.subgrupo} color={colorSub} /> : null}
                       {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
                       <Texto v="sec">
-                        {item.series_obj} series × {item.reps_obj} {sufijoUnidad(u)}
+                        {item.series_obj} series · rango{' '}
+                        {formatearRango(
+                          item.reps_min || parsearRango(item.reps_obj, u).min,
+                          item.reps_max || parsearRango(item.reps_obj, u).max
+                        )}{' '}
+                        {sufijoUnidad(u)}
                       </Texto>
                     </Fila>
                     {detalle.length > 0 ? (
@@ -437,86 +481,182 @@ export default function DiaRutinaScreen() {
                 )}
               </Fila>
 
-              <View style={{ gap: 6 }}>
-                <Texto v="pequeno">Medir este ejercicio por:</Texto>
-                <Fila style={{ flexWrap: 'wrap' }}>
-                  {UNIDADES.map((u) => (
-                    <Chip key={u.valor} texto={u.etiqueta} activo={edUnidad === u.valor} onPress={() => setEdUnidad(u.valor)} />
-                  ))}
-                </Fila>
-              </View>
-
-              <ScrollView contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
-                <Fila style={{ paddingHorizontal: 4 }}>
-                  <Texto v="pequeno" style={{ width: 28 }}>
-                    #
+              <ScrollView contentContainerStyle={{ gap: 12 }} keyboardShouldPersistTaps="handled">
+                <View style={{ gap: 6 }}>
+                  <Texto v="pequeno" negrita>
+                    Medir este ejercicio por:
                   </Texto>
-                  <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
-                    {editando?.peso_corporal ? '+ Lastre (kg)' : 'Kilogramos'}
-                  </Texto>
-                  <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
-                    {nombreColumnaUnidad(edUnidad)}
-                  </Texto>
-                  <View style={{ width: 32 }} />
-                </Fila>
-
-                {edSeries.map((s, i) => (
-                  <Fila key={i} gap={6}>
-                    <Texto negrita style={{ width: 28, textAlign: 'center' }}>
-                      {i + 1}
-                    </Texto>
-                    <TextInput
-                      value={s.kg}
-                      onChangeText={(v) => cambiarSerieEd(i, 'kg', v)}
-                      keyboardType="decimal-pad"
-                      placeholder={editando?.peso_corporal ? 'Corporal' : '0'}
-                      placeholderTextColor={c.textoSec}
-                      style={{
-                        flex: 1,
-                        backgroundColor: c.superficie2,
-                        color: c.texto,
-                        borderRadius: 10,
-                        paddingVertical: 8,
-                        paddingHorizontal: 8,
-                        textAlign: 'center',
-                        fontSize: f(14),
-                        fontWeight: '600',
-                      }}
-                    />
-                    <TextInput
-                      value={s.reps}
-                      onChangeText={(v) => cambiarSerieEd(i, 'reps', v)}
-                      keyboardType="number-pad"
-                      placeholder={edUnidad === 'tiempo' ? '45' : edUnidad === 'metros' ? '30' : '10'}
-                      placeholderTextColor={c.textoSec}
-                      style={{
-                        flex: 1,
-                        backgroundColor: c.superficie2,
-                        color: c.texto,
-                        borderRadius: 10,
-                        paddingVertical: 8,
-                        paddingHorizontal: 8,
-                        textAlign: 'center',
-                        fontSize: f(14),
-                        fontWeight: '600',
-                      }}
-                    />
-                    <BotonIcono
-                      icono="close-circle-outline"
-                      etiqueta="Quitar serie"
-                      tam={18}
-                      onPress={() => quitarSerieEd(i)}
-                    />
+                  <Fila style={{ flexWrap: 'wrap' }}>
+                    {UNIDADES.filter(
+                      (u) => u.valor !== 'metros' || editando?.permite_metros === 1 || edUnidad === 'metros'
+                    ).map((u) => (
+                      <Chip
+                        key={u.valor}
+                        texto={u.etiqueta}
+                        activo={edUnidad === u.valor}
+                        onPress={() => cambiarUnidadEd(u.valor)}
+                      />
+                    ))}
                   </Fila>
-                ))}
+                </View>
 
-                <Boton
-                  titulo="Agregar serie"
-                  icono="add"
-                  tipo="secundario"
-                  compacto
-                  onPress={agregarSerieEd}
-                />
+                {/* Rango objetivo para sobrecarga progresiva */}
+                <View
+                  style={{
+                    backgroundColor: c.superficie2,
+                    borderRadius: 12,
+                    padding: 12,
+                    gap: 8,
+                  }}
+                >
+                  <Texto v="pequeno" negrita color={c.acento}>
+                    Rango objetivo (carga progresiva)
+                  </Texto>
+                  <Texto v="pequeno">
+                    Cada semana subirás +1 {edUnidad === 'reps' ? 'rep' : sufijoUnidad(edUnidad)} hasta llegar al máximo en todas tus series; ahí te sugeriremos subir el peso.
+                  </Texto>
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
+                    {RANGOS_PREDEFINIDOS[edUnidad].map(([mn, mx]) => {
+                      const activoChip = edRepsMin === String(mn) && edRepsMax === String(mx);
+                      return (
+                        <Chip
+                          key={`${mn}-${mx}`}
+                          texto={`${mn}–${mx} ${sufijoUnidad(edUnidad)}`}
+                          activo={activoChip}
+                          onPress={() => {
+                            setEdRepsMin(String(mn));
+                            setEdRepsMax(String(mx));
+                          }}
+                        />
+                      );
+                    })}
+                  </ScrollView>
+                  <Fila gap={10}>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Texto v="pequeno">Mínimo</Texto>
+                      <TextInput
+                        value={edRepsMin}
+                        onChangeText={setEdRepsMin}
+                        keyboardType="number-pad"
+                        placeholder="6"
+                        placeholderTextColor={c.textoSec}
+                        style={{
+                          backgroundColor: c.superficie,
+                          color: c.texto,
+                          borderRadius: 10,
+                          paddingVertical: 8,
+                          paddingHorizontal: 10,
+                          textAlign: 'center',
+                          fontSize: f(15),
+                          fontWeight: '700',
+                          borderWidth: StyleSheet.hairlineWidth,
+                          borderColor: c.borde,
+                        }}
+                      />
+                    </View>
+                    <Texto negrita style={{ marginTop: 18 }}>
+                      a
+                    </Texto>
+                    <View style={{ flex: 1, gap: 4 }}>
+                      <Texto v="pequeno">Máximo (tope)</Texto>
+                      <TextInput
+                        value={edRepsMax}
+                        onChangeText={setEdRepsMax}
+                        keyboardType="number-pad"
+                        placeholder="10"
+                        placeholderTextColor={c.textoSec}
+                        style={{
+                          backgroundColor: c.superficie,
+                          color: c.texto,
+                          borderRadius: 10,
+                          paddingVertical: 8,
+                          paddingHorizontal: 10,
+                          textAlign: 'center',
+                          fontSize: f(15),
+                          fontWeight: '700',
+                          borderWidth: StyleSheet.hairlineWidth,
+                          borderColor: c.borde,
+                        }}
+                      />
+                    </View>
+                  </Fila>
+                </View>
+
+                <View style={{ gap: 8 }}>
+                  <Texto v="pequeno" negrita>
+                    Series y peso inicial (opcional):
+                  </Texto>
+                  <Fila style={{ paddingHorizontal: 4 }}>
+                    <Texto v="pequeno" style={{ width: 28 }}>
+                      #
+                    </Texto>
+                    <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
+                      {editando?.peso_corporal ? '+ Lastre (kg)' : 'Kilogramos'}
+                    </Texto>
+                    <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
+                      {nombreColumnaUnidad(edUnidad)}
+                    </Texto>
+                    <View style={{ width: 32 }} />
+                  </Fila>
+
+                  {edSeries.map((s, i) => (
+                    <Fila key={i} gap={6}>
+                      <Texto negrita style={{ width: 28, textAlign: 'center' }}>
+                        {i + 1}
+                      </Texto>
+                      <TextInput
+                        value={s.kg}
+                        onChangeText={(v) => cambiarSerieEd(i, 'kg', v)}
+                        keyboardType="decimal-pad"
+                        placeholder={editando?.peso_corporal ? 'Corporal' : '0'}
+                        placeholderTextColor={c.textoSec}
+                        style={{
+                          flex: 1,
+                          backgroundColor: c.superficie2,
+                          color: c.texto,
+                          borderRadius: 10,
+                          paddingVertical: 8,
+                          paddingHorizontal: 8,
+                          textAlign: 'center',
+                          fontSize: f(14),
+                          fontWeight: '600',
+                        }}
+                      />
+                      <TextInput
+                        value={s.reps}
+                        onChangeText={(v) => cambiarSerieEd(i, 'reps', v)}
+                        keyboardType="number-pad"
+                        placeholder={edRepsMin || '8'}
+                        placeholderTextColor={c.textoSec}
+                        style={{
+                          flex: 1,
+                          backgroundColor: c.superficie2,
+                          color: c.texto,
+                          borderRadius: 10,
+                          paddingVertical: 8,
+                          paddingHorizontal: 8,
+                          textAlign: 'center',
+                          fontSize: f(14),
+                          fontWeight: '600',
+                        }}
+                      />
+                      <BotonIcono
+                        icono="close-circle-outline"
+                        etiqueta="Quitar serie"
+                        tam={18}
+                        onPress={() => quitarSerieEd(i)}
+                      />
+                    </Fila>
+                  ))}
+
+                  <Boton
+                    titulo="Agregar serie"
+                    icono="add"
+                    tipo="secundario"
+                    compacto
+                    onPress={agregarSerieEd}
+                  />
+                </View>
 
                 <Entrada
                   etiqueta="Notas (opcional)"

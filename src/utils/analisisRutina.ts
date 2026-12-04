@@ -70,6 +70,7 @@ function categoriaAnalisis(grupo: GrupoMuscular | string, subgrupo: string): {
     return { clave: 'cuadriceps', nombre: 'Cuádriceps', esPequeno: false };
   }
   if (grupo === 'Core') return { clave: 'core', nombre: 'Core / Abdomen', esPequeno: true };
+  if (grupo === 'Pliometría') return { clave: 'pliometria', nombre: 'Pliometría / Potencia', esPequeno: true };
   return { clave: 'otros', nombre: 'Cuerpo completo', esPequeno: false };
 }
 
