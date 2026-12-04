@@ -948,4 +948,125 @@ export const GUIAS: Record<string, GuiaEjercicio> = {
       '• ==Sin flexión y dando pasos atrás en vez de saltar==: versión de **bajo impacto**.\n' +
       '• ==Con flexión completa y salto alto==: máxima intensidad cardiovascular.',
   },
+  remo_gironda: {
+    instrucciones:
+      '• Siéntate en la polea baja con los pies firmes, rodillas semiflexionadas y **pecho alto**.\n' +
+      '• Tira del agarre hacia la ==parte baja del abdomen== llevando los codos hacia atrás y pegados al torso, juntando bien los omóplatos.\n' +
+      '• En ==Remo Gironda unilateral==, usa un agarre de una mano, permite un estiramiento largo hacia adelante (sin girar en exceso la lumbar) y jala el codo hacia tu cadera.',
+    cuidados:
+      '• __No balancees el torso atrás y adelante__ para mover más peso: inclínate apenas unos grados o quédate fijo.\n' +
+      '• Mantén los hombros bajos (lejos de las orejas) durante toda la serie.',
+    variantes:
+      '• ==Agarre estrecho neutro (triángulo) / unilateral codo pegado==: foco principal en **dorsales**.\n' +
+      '• ==Agarre ancho prono hacia el pecho==: traslada el énfasis a **espalda media, romboides y deltoides posterior**.\n' +
+      '• ==Gironda unilateral==: mayor recorrido, corrige asimetrías y da una contracción lateral brutal del dorsal.',
+  },
+  remo_meadows: {
+    instrucciones:
+      '• Coloca una barra en un soporte landmine (o esquina), párate de costado al extremo cargado y apoya el codo libre sobre tu muslo.\n' +
+      '• Toma el extremo grueso de la barra con **agarre prono** y tira llevando el codo hacia afuera y atrás (~45°–60°).\n' +
+      '• Baja profundo sintiendo el estiramiento del dorsal y espalda media.',
+    cuidados:
+      '• __Usa straps si el extremo grueso limita tu agarre__ para que la espalda trabaje al 100%.\n' +
+      '• Mantén la espalda neutra sin girar bruscamente el torso.',
+    variantes:
+      '• ==Codo pegado al costado==: más **dorsal bajo**.\n' +
+      '• ==Codo abierto a 60°==: enorme estímulo en **espalda media y deltoides posterior**.',
+  },
+  dead_hang: {
+    instrucciones:
+      '• Cuélgate de una barra fija con **agarre prono** al ancho de hombros y brazos totalmente estirados.\n' +
+      '• Respira profundo y relajado mientras sostienes el tiempo objetivo.',
+    cuidados:
+      '• __Si sientes molestia aguda en el hombro__, pasa a un colgado **activo** (bajando ligeramente los hombros) en vez de soltarte del todo.\n' +
+      '• Baja con control al soltar.',
+    variantes:
+      '• ==Colgado pasivo (hombros relajados)==: máxima descompresión y movilidad de hombro.\n' +
+      '• ==Colgado activo (escápulas deprimidas)==: fortalece la base de las dominadas y el **agarre**.',
+  },
+  curl_zottman: {
+    instrucciones:
+      '• Sube las mancuernas como un **curl supino** normal (palmas hacia arriba).\n' +
+      '• Al llegar arriba, ==gira las muñecas a prono (palmas hacia abajo)== y baja **muy lento (3 segundos)**.\n' +
+      '• Abajo vuelve a girar a supino para repetir.',
+    cuidados:
+      '• __Usa un peso moderado__: la bajada prona exige muchísimo al **braquiorradial y extensores del antebrazo**.\n' +
+      '• Mantén los codos fijos junto al torso.',
+    variantes:
+      '• ==Sentado en banco inclinado==: cero inercia y mayor estiramiento del bíceps.',
+  },
+  curl_muneca: {
+    instrucciones:
+      '• Apoya los antebrazos sobre tus muslos o un banco plano dejando las muñecas libres por el borde.\n' +
+      '• Deja caer la barra/mancuernas hacia los dedos con control y enrolla subiendo fuerte la muñeca.',
+    cuidados:
+      '• __No uses cargas excesivas__ que irriten el tendón de la muñeca o el codo.\n' +
+      '• Haz recorridos completos y pausados.',
+    variantes:
+      '• ==Palmas arriba (flexión de muñeca)==: trabaja los **flexores** (cara interna del antebrazo).\n' +
+      '• ==Palmas abajo (extensión de muñeca)==: trabaja los **extensores** (cara externa).',
+  },
+  peso_muerto_trap: {
+    instrucciones:
+      '• Párate dentro de la barra hexagonal, pies al ancho de cadera y agarre neutro a los costados.\n' +
+      '• Saca pecho, aprieta abdomen y empuja el suelo con las piernas subiendo en bloque hasta quedar erguido.',
+    cuidados:
+      '• __Espalda neutra siempre__: no redondees la zona lumbar al despegar.\n' +
+      '• No hiperextiendas la espalda arriba.',
+    variantes:
+      '• ==Asas altas==: rango más corto, ideal para principiantes o cargas máximas.\n' +
+      '• ==Asas bajas==: mayor profundidad y más estímulo en **cuádriceps y glúteos**.',
+  },
+  wall_sit: {
+    instrucciones:
+      '• Apoya toda la espalda contra una pared y deslízate hasta que tus rodillas y caderas formen **90°** (muslos paralelos al suelo).\n' +
+      '• Mantén las manos fuera de los muslos y aguanta el tiempo objetivo respirando parejo.',
+    cuidados:
+      '• __No apoyes las manos en las piernas__ para ayudarte.\n' +
+      '• Alinea las rodillas sobre los tobillos (sin que colapsen hacia adentro).',
+    variantes:
+      '• ==A una pierna==: multiplica la intensidad.\n' +
+      '• ==Con disco sobre los muslos==: añade sobrecarga progresiva.',
+  },
+  buenos_dias: {
+    instrucciones:
+      '• Coloca la barra sobre la espalda alta como en sentadilla, rodillas **ligeramente flexionadas** y abdomen muy firme.\n' +
+      '• Haz una ==bisagra de cadera== empujando el glúteo atrás hasta inclinar el torso casi paralelo al suelo (o donde frene tu cadera) y sube apretando **isquios y glúteos**.',
+    cuidados:
+      '• __Empieza muy ligero__: la palanca sobre la espalda es grande; nunca permitas que se redondee la lumbar.\n' +
+      '• Usa los soportes de seguridad del rack a la altura del punto más bajo.',
+    variantes:
+      '• ==Sentado en banco==: aísla aún más espalda baja y glúteos sin involucrar rodillas.\n' +
+      '• ==Con banda elástica==: excelente calentamiento de cadena posterior.',
+  },
+  pull_through: {
+    instrucciones:
+      '• De espaldas a una polea baja con cuerda entre las piernas, da dos pasos al frente para tensar el cable.\n' +
+      '• Empuja la cadera bien atrás (espalda recta, brazos estirados como cuerdas) y extiende la cadera adelante apretando fuerte los **glúteos**.',
+    cuidados:
+      '• __No jales con los brazos ni arquees la lumbar arriba__: la fuerza sale 100% de extender la cadera.',
+    variantes:
+      '• ==Pies algo más abiertos==: mayor comodidad para el cable y algo más de aductores.',
+  },
+  hollow_hold: {
+    instrucciones:
+      '• Acostado boca arriba, **aplasta la espalda baja contra el piso**, despega escápulas y extiende piernas y brazos cerca del suelo formando una "banana" suave.\n' +
+      '• Sostén el tiempo objetivo respirando corto sin perder contacto lumbar.',
+    cuidados:
+      '• __Si la espalda baja se despega del suelo__, sube más las piernas o dobla una rodilla para mantener la técnica perfecta.',
+    variantes:
+      '• ==Rodillas dobladas y brazos al frente==: versión inicial.\n' +
+      '• ==Brazos atrás sobre la cabeza y piernas bajas==: máxima tensión del **core**.',
+  },
+  trineo: {
+    instrucciones:
+      '• En ==empuje==: inclina el torso a 45°, brazos firmes (estirados o flexionados) y da pasos potentes empujando desde el antepié.\n' +
+      '• En ==arrastre hacia atrás==: espalda erguida, toma las correas y camina atrás extendiendo completamente cada rodilla para bombardear los **cuádriceps**.',
+    cuidados:
+      '• __Mantén el core firme__ para no arquear la espalda baja al empujar pesado.\n' +
+      '• Registra la distancia en **metros** o el **tiempo** de cada pasada.',
+    variantes:
+      '• ==Empuje pesado (10–20 m)==: fuerza y potencia de **piernas y glúteos**.\n' +
+      '• ==Arrastre hacia atrás==: excelente para **cuádriceps y salud de rodillas** con cero dolor muscular excéntrico.',
+  },
 };

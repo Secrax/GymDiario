@@ -10,7 +10,8 @@ import {
   type Sesion,
 } from '@/db/repo';
 import { fechaLarga } from '@/utils/fecha';
-import { formatoPesoSerie } from '@/utils/numeros';
+import { formatoPesoSerie, formatoValorUnidad } from '@/utils/numeros';
+import { normalizarUnidad } from '@/db/repo';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
 
@@ -116,7 +117,8 @@ export default function SesionDetalleScreen() {
               <Fila key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 2 }}>
                 <Texto v="sec">Serie {s.numero}</Texto>
                 <Texto negrita>
-                  {formatoPesoSerie(s.kg, g.pesoCorporal)} × {s.reps} reps
+                  {formatoPesoSerie(s.kg, g.pesoCorporal)} ×{' '}
+                  {formatoValorUnidad(s.reps, normalizarUnidad(s.unidad))}
                 </Texto>
               </Fila>
             ))}

@@ -5,7 +5,7 @@ import { hoyISO } from '@/utils/fecha';
 import { normalizarTexto } from '@/utils/texto';
 
 export const DB_NAME = 'gymdiario.db';
-const DB_VERSION = 3;
+const DB_VERSION = 4;
 
 async function columnaExiste(db: SQLiteDatabase, tabla: string, col: string) {
   const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tabla})`);
@@ -27,6 +27,9 @@ export async function migrarDb(db: SQLiteDatabase) {
         subgrupo TEXT NOT NULL DEFAULT '',
         enfoque TEXT NOT NULL DEFAULT '',
         tipo TEXT NOT NULL DEFAULT 'aislamiento',
+        unidad TEXT NOT NULL DEFAULT 'reps',
+        imagen TEXT NOT NULL DEFAULT '',
+        musculos TEXT NOT NULL DEFAULT '',
         peso_corporal INTEGER NOT NULL DEFAULT 0,
         instrucciones TEXT NOT NULL DEFAULT '',
         cuidados TEXT NOT NULL DEFAULT '',
@@ -46,6 +49,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         orden INTEGER NOT NULL DEFAULT 0,
         series_obj INTEGER NOT NULL DEFAULT 3,
         reps_obj TEXT NOT NULL DEFAULT '10',
+        unidad TEXT NOT NULL DEFAULT 'reps',
         kg_obj REAL,
         series_detalle TEXT NOT NULL DEFAULT '',
         notas TEXT NOT NULL DEFAULT ''
@@ -65,7 +69,8 @@ export async function migrarDb(db: SQLiteDatabase) {
         orden_ejercicio INTEGER NOT NULL DEFAULT 0,
         numero INTEGER NOT NULL DEFAULT 1,
         kg REAL NOT NULL DEFAULT 0,
-        reps INTEGER NOT NULL DEFAULT 0
+        reps INTEGER NOT NULL DEFAULT 0,
+        unidad TEXT NOT NULL DEFAULT 'reps'
       );
       CREATE TABLE IF NOT EXISTS ajustes (
         clave TEXT PRIMARY KEY,
@@ -86,13 +91,16 @@ export async function migrarDb(db: SQLiteDatabase) {
           const g = GUIAS[item.guiaKey];
           await db.runAsync(
             `INSERT INTO ejercicio
-              (nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+              (nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
             item.nombre,
             item.grupo,
             item.subgrupo,
             item.enfoque,
             item.tipo,
+            item.unidad,
+            item.imagen,
+            item.musculos,
             item.pesoCorporal ? 1 : 0,
             g?.instrucciones ?? '',
             g?.cuidados ?? '',
@@ -101,7 +109,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         }
       });
     }
-    version = 3;
+    version = 4;
   }
 
   if (version < 2) {
@@ -133,16 +141,33 @@ export async function migrarDb(db: SQLiteDatabase) {
     if (!(await columnaExiste(db, 'ejercicio', 'variantes'))) {
       await db.execAsync("ALTER TABLE ejercicio ADD COLUMN variantes TEXT NOT NULL DEFAULT '';");
     }
-
-    // Reasignar grupos antiguos a las 7 categorías principales + subgrupo (también para ejercicios propios)
     await db.execAsync(`
       UPDATE ejercicio SET grupo = 'Brazos', subgrupo = 'Bíceps' WHERE grupo = 'Bíceps';
       UPDATE ejercicio SET grupo = 'Brazos', subgrupo = 'Tríceps' WHERE grupo = 'Tríceps';
       UPDATE ejercicio SET grupo = 'Piernas', subgrupo = 'Glúteos' WHERE grupo = 'Glúteos';
       UPDATE ejercicio SET grupo = 'Piernas', subgrupo = 'Pantorrillas' WHERE grupo = 'Pantorrillas';
     `);
+    version = 3;
+  }
 
-    // Sincronizar catálogo con subgrupos, enfoques y guías detalladas sin tocar los personalizados del usuario
+  if (version < 4) {
+    if (!(await columnaExiste(db, 'ejercicio', 'unidad'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN unidad TEXT NOT NULL DEFAULT 'reps';");
+    }
+    if (!(await columnaExiste(db, 'ejercicio', 'imagen'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN imagen TEXT NOT NULL DEFAULT '';");
+    }
+    if (!(await columnaExiste(db, 'ejercicio', 'musculos'))) {
+      await db.execAsync("ALTER TABLE ejercicio ADD COLUMN musculos TEXT NOT NULL DEFAULT '';");
+    }
+    if (!(await columnaExiste(db, 'rutina_ejercicio', 'unidad'))) {
+      await db.execAsync("ALTER TABLE rutina_ejercicio ADD COLUMN unidad TEXT NOT NULL DEFAULT 'reps';");
+    }
+    if (!(await columnaExiste(db, 'serie', 'unidad'))) {
+      await db.execAsync("ALTER TABLE serie ADD COLUMN unidad TEXT NOT NULL DEFAULT 'reps';");
+    }
+
+    // Sincronizar catálogo completo (170 ejercicios, combinaciones musculares, unidades y corrección de Peso muerto)
     const existentes = await db.getAllAsync<{ id: number; nombre: string; personalizado: number }>(
       'SELECT id, nombre, personalizado FROM ejercicio'
     );
@@ -160,30 +185,45 @@ export async function migrarDb(db: SQLiteDatabase) {
           if (ex.personalizado === 0) {
             await db.runAsync(
               `UPDATE ejercicio
-                  SET grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, peso_corporal = ?,
+                  SET grupo = ?, subgrupo = ?, enfoque = ?, tipo = ?, unidad = ?,
+                      imagen = ?, musculos = ?, peso_corporal = ?,
                       instrucciones = ?, cuidados = ?, variantes = ?
                 WHERE id = ?`,
               item.grupo,
               item.subgrupo,
               item.enfoque,
               item.tipo,
+              item.unidad,
+              item.imagen,
+              item.musculos,
               item.pesoCorporal ? 1 : 0,
               g?.instrucciones ?? '',
               g?.cuidados ?? '',
               g?.variantes ?? '',
               ex.id
             );
+            // Actualizar unidad en rutina_ejercicio si era 'reps' por defecto y el ejercicio ahora es tiempo/metros
+            if (item.unidad !== 'reps') {
+              await db.runAsync(
+                "UPDATE rutina_ejercicio SET unidad = ? WHERE ejercicio_id = ? AND unidad = 'reps'",
+                item.unidad,
+                ex.id
+              );
+            }
           }
         } else {
           await db.runAsync(
             `INSERT INTO ejercicio
-              (nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
+              (nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0)`,
             item.nombre,
             item.grupo,
             item.subgrupo,
             item.enfoque,
             item.tipo,
+            item.unidad,
+            item.imagen,
+            item.musculos,
             item.pesoCorporal ? 1 : 0,
             g?.instrucciones ?? '',
             g?.cuidados ?? '',
@@ -193,7 +233,7 @@ export async function migrarDb(db: SQLiteDatabase) {
       }
     });
 
-    version = 3;
+    version = 4;
   }
 
   // Asegurar fecha_inicio para el mapa de calendario y racha (desde que usa la app)

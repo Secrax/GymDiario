@@ -15,7 +15,8 @@ import {
   type SesionResumen,
 } from '@/db/repo';
 import { DIAS, DIAS_CORTOS, aISO, diaSemana, fechaLarga, hoyISO, inicioSemana, sumarDias } from '@/utils/fecha';
-import { formatoKg } from '@/utils/numeros';
+import { formatoKg, sufijoUnidad } from '@/utils/numeros';
+import { normalizarUnidad } from '@/db/repo';
 import { calcularRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
@@ -168,7 +169,8 @@ export default function HoyScreen() {
                   {i + 1}. {ej.nombre}
                 </Texto>
                 <Texto v="sec">
-                  {ej.series_obj}×{ej.reps_obj}
+                  {ej.series_obj}×{ej.reps_obj}{' '}
+                  {ej.unidad !== 'reps' ? sufijoUnidad(normalizarUnidad(ej.unidad)) : ''}
                 </Texto>
               </Fila>
             ))}

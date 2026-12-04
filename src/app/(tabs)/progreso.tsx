@@ -9,6 +9,7 @@ import {
   guardarVisibilidadProgreso,
   leerVisibilidadProgreso,
   listarDias,
+  normalizarUnidad,
   obtenerFechaInicio,
   recordsPorEjercicio,
   type ResumenRecord,
@@ -16,7 +17,7 @@ import {
   type VisibilidadProgreso,
 } from '@/db/repo';
 import { fechaCorta, hoyISO } from '@/utils/fecha';
-import { formatoKg } from '@/utils/numeros';
+import { formatoKg, formatoValorUnidad } from '@/utils/numeros';
 import { calcularRacha, type EstadisticasRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
 import { Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
@@ -189,7 +190,8 @@ export default function ProgresoScreen() {
           <View style={{ gap: 8 }}>
             {records.map((r) => {
               const esCorp = r.peso_corporal === 1;
-              const soloCorporal = esCorp && r.max_kg === 0;
+              const u = normalizarUnidad(r.unidad);
+              const sinPeso = r.max_kg === 0;
               return (
                 <Tarjeta key={r.ejercicio_id} onPress={() => router.push(`/ejercicio/${r.ejercicio_id}`)}>
                   <Fila style={{ justifyContent: 'space-between' }}>
@@ -205,19 +207,23 @@ export default function ProgresoScreen() {
                       </Fila>
                     </View>
                     <View style={{ alignItems: 'flex-end', marginRight: 4 }}>
-                      {soloCorporal ? (
+                      {sinPeso ? (
                         <>
                           <Texto negrita color={c.acento}>
-                            {r.max_reps} reps
+                            {formatoValorUnidad(r.max_reps, u)}
                           </Texto>
-                          <Texto v="pequeno">Peso corporal</Texto>
+                          <Texto v="pequeno">{esCorp ? 'Peso corporal' : 'Mejor marca'}</Texto>
                         </>
                       ) : (
                         <>
                           <Texto negrita color={c.acento}>
                             {esCorp ? `+${formatoKg(r.max_kg)}` : formatoKg(r.max_kg)}
                           </Texto>
-                          <Texto v="pequeno">1RM ~{formatoKg(r.mejor_1rm)}</Texto>
+                          <Texto v="pequeno">
+                            {u === 'reps' && r.mejor_1rm > 0
+                              ? `1RM ~${formatoKg(r.mejor_1rm)}`
+                              : `Máx. ${formatoValorUnidad(r.max_reps, u)}`}
+                          </Texto>
                         </>
                       )}
                     </View>

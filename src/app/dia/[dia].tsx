@@ -3,6 +3,7 @@ import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, TextInput, Vie
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { UnidadEjercicio } from '@/db/catalogo';
 import {
   agregarARutina,
   editarRutinaEjercicio,
@@ -10,6 +11,7 @@ import {
   guardarDia,
   leerPerfilEntrenamiento,
   listarRutinaDia,
+  normalizarUnidad,
   obtenerDia,
   parseSeriesDetalle,
   reordenarRutina,
@@ -23,11 +25,20 @@ import {
   analizarDiaRutina,
   type PerfilEntrenamiento,
 } from '@/utils/analisisRutina';
-import { formatoKg, formatoSerieCorta, numATexto, parseNum } from '@/utils/numeros';
+import { descansoRecomendado } from '@/utils/descanso';
+import {
+  formatoKg,
+  formatoSerieCorta,
+  nombreColumnaUnidad,
+  numATexto,
+  parseNum,
+  sufijoUnidad,
+} from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import {
   Boton,
   BotonIcono,
+  Chip,
   Entrada,
   Etiqueta,
   Fila,
@@ -45,6 +56,12 @@ interface SerieEdit {
   reps: string;
 }
 
+const UNIDADES: { valor: UnidadEjercicio; etiqueta: string }[] = [
+  { valor: 'reps', etiqueta: 'Reps' },
+  { valor: 'tiempo', etiqueta: 'Tiempo (seg)' },
+  { valor: 'metros', etiqueta: 'Metros (m)' },
+];
+
 export default function DiaRutinaScreen() {
   const { dia: diaParam } = useLocalSearchParams<{ dia: string }>();
   const diaNum = Math.max(1, Math.min(7, Number(diaParam) || 1));
@@ -60,6 +77,7 @@ export default function DiaRutinaScreen() {
   const [ficha, setFicha] = useState<RutinaEjercicio | null>(null);
 
   const [editando, setEditando] = useState<RutinaEjercicio | null>(null);
+  const [edUnidad, setEdUnidad] = useState<UnidadEjercicio>('reps');
   const [edSeries, setEdSeries] = useState<SerieEdit[]>([]);
   const [edRepsObj, setEdRepsObj] = useState('10');
   const [edNotas, setEdNotas] = useState('');
@@ -96,7 +114,9 @@ export default function DiaRutinaScreen() {
 
   const onAgregarEjercicio = async (ej: Ejercicio) => {
     setModalAgregar(false);
-    await agregarARutina(db, diaNum, ej.id, 3, '10', ej.peso_corporal ? 0 : null);
+    const u = normalizarUnidad(ej.unidad);
+    const objInicial = u === 'tiempo' ? '45' : u === 'metros' ? '30' : '10';
+    await agregarARutina(db, diaNum, ej.id, 3, objInicial, ej.peso_corporal ? 0 : null, u);
     if (!activo) {
       await guardarDia(db, diaNum, nombre, true);
       setActivo(true);
@@ -132,7 +152,9 @@ export default function DiaRutinaScreen() {
   };
 
   const abrirEdicion = (item: RutinaEjercicio) => {
+    const u = normalizarUnidad(item.unidad);
     setEditando(item);
+    setEdUnidad(u);
     setEdRepsObj(item.reps_obj);
     setEdNotas(item.notas);
     const guardadas = parseSeriesDetalle(item.series_detalle);
@@ -145,7 +167,7 @@ export default function DiaRutinaScreen() {
       );
     } else {
       const n = Math.max(1, item.series_obj);
-      const repBase = String(parseInt(item.reps_obj, 10) || 10);
+      const repBase = String(parseInt(item.reps_obj, 10) || (u === 'tiempo' ? 45 : u === 'metros' ? 30 : 10));
       const kgBase =
         item.kg_obj !== null && !(item.peso_corporal && item.kg_obj === 0)
           ? numATexto(item.kg_obj)
@@ -188,7 +210,7 @@ export default function DiaRutinaScreen() {
     const numSeries = Math.max(1, edSeries.length);
     const maxKg = detalle.length > 0 && (tieneAlgunPeso || esCorp) ? Math.max(...detalle.map((d) => d.kg)) : null;
 
-    let repsResumen = edRepsObj.trim() || '10';
+    let repsResumen = edRepsObj.trim() || (edUnidad === 'tiempo' ? '45' : edUnidad === 'metros' ? '30' : '10');
     if (detalle.length > 0) {
       const minR = Math.min(...detalle.map((d) => d.reps));
       const maxR = Math.max(...detalle.map((d) => d.reps));
@@ -202,7 +224,8 @@ export default function DiaRutinaScreen() {
       repsResumen,
       edNotas.trim(),
       maxKg,
-      tieneAlgunPeso || esCorp ? detalle : []
+      tieneAlgunPeso || esCorp ? detalle : [],
+      edUnidad
     );
     setEditando(null);
     cargar();
@@ -287,7 +310,9 @@ export default function DiaRutinaScreen() {
           />
         ) : (
           ejercicios.map((item, idx) => {
+            const u = normalizarUnidad(item.unidad);
             const detalle = parseSeriesDetalle(item.series_detalle);
+            const desc = descansoRecomendado(perfil.objetivo, item.tipo);
             return (
               <Tarjeta key={item.id} onPress={() => abrirEdicion(item)} style={{ gap: 6 }}>
                 <Fila style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
@@ -298,21 +323,27 @@ export default function DiaRutinaScreen() {
                       {item.subgrupo ? <Etiqueta texto={item.subgrupo} color={colorSub} /> : null}
                       {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
                       <Texto v="sec">
-                        {item.series_obj} series × {item.reps_obj} reps
+                        {item.series_obj} series × {item.reps_obj} {sufijoUnidad(u)}
                       </Texto>
                     </Fila>
                     {detalle.length > 0 ? (
                       <Texto v="pequeno" color={c.acento}>
                         Series guardadas:{' '}
-                        {detalle.map((s) => formatoSerieCorta(s.kg, s.reps, item.peso_corporal)).join(', ')}
+                        {detalle.map((s) => formatoSerieCorta(s.kg, s.reps, item.peso_corporal, u)).join(', ')}
                       </Texto>
                     ) : item.kg_obj !== null && item.kg_obj > 0 ? (
                       <Texto v="pequeno" color={c.acento}>
                         Peso base: {item.peso_corporal ? `+${formatoKg(item.kg_obj)}` : formatoKg(item.kg_obj)}
                       </Texto>
                     ) : (
-                      <Texto v="pequeno">Toca para definir pesos y series</Texto>
+                      <Texto v="pequeno">Toca para definir pesos, unidad y series</Texto>
                     )}
+                    <Fila gap={4}>
+                      <Ionicons name="timer-outline" size={13} color={c.textoSec} />
+                      <Texto v="pequeno">
+                        Descanso ({desc.etiquetaObjetivo}): {desc.rangoTexto}
+                      </Texto>
+                    </Fila>
                     {item.notas ? <Texto v="pequeno">{item.notas}</Texto> : null}
                   </View>
 
@@ -364,7 +395,7 @@ export default function DiaRutinaScreen() {
           excluidos={ejercicios.map((e) => e.ejercicio_id)}
         />
 
-        <FichaEjercicio ejercicio={ficha} onCerrar={() => setFicha(null)} />
+        <FichaEjercicio ejercicio={ficha} objetivo={perfil.objetivo} onCerrar={() => setFicha(null)} />
 
         <Modal visible={!!editando} transparent animationType="fade" onRequestClose={() => setEditando(null)}>
           <Pressable
@@ -382,7 +413,7 @@ export default function DiaRutinaScreen() {
                 backgroundColor: c.superficie,
                 borderRadius: 16,
                 padding: 18,
-                maxHeight: '85%',
+                maxHeight: '88%',
                 gap: 12,
                 borderWidth: StyleSheet.hairlineWidth,
                 borderColor: c.borde,
@@ -405,11 +436,15 @@ export default function DiaRutinaScreen() {
                   />
                 )}
               </Fila>
-              <Texto v="pequeno">
-                {editando?.peso_corporal
-                  ? 'Ejercicio de peso corporal: deja el peso vacío si es solo tu cuerpo, o anota los kg de lastre extra.'
-                  : 'Define tus series, kg y repeticiones actuales. Se actualizarán solos cada vez que entrenes.'}
-              </Texto>
+
+              <View style={{ gap: 6 }}>
+                <Texto v="pequeno">Medir este ejercicio por:</Texto>
+                <Fila style={{ flexWrap: 'wrap' }}>
+                  {UNIDADES.map((u) => (
+                    <Chip key={u.valor} texto={u.etiqueta} activo={edUnidad === u.valor} onPress={() => setEdUnidad(u.valor)} />
+                  ))}
+                </Fila>
+              </View>
 
               <ScrollView contentContainerStyle={{ gap: 8 }} keyboardShouldPersistTaps="handled">
                 <Fila style={{ paddingHorizontal: 4 }}>
@@ -420,7 +455,7 @@ export default function DiaRutinaScreen() {
                     {editando?.peso_corporal ? '+ Lastre (kg)' : 'Kilogramos'}
                   </Texto>
                   <Texto v="pequeno" style={{ flex: 1, textAlign: 'center' }}>
-                    Reps
+                    {nombreColumnaUnidad(edUnidad)}
                   </Texto>
                   <View style={{ width: 32 }} />
                 </Fila>
@@ -452,7 +487,7 @@ export default function DiaRutinaScreen() {
                       value={s.reps}
                       onChangeText={(v) => cambiarSerieEd(i, 'reps', v)}
                       keyboardType="number-pad"
-                      placeholder="10"
+                      placeholder={edUnidad === 'tiempo' ? '45' : edUnidad === 'metros' ? '30' : '10'}
                       placeholderTextColor={c.textoSec}
                       style={{
                         flex: 1,

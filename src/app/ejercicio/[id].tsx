@@ -3,13 +3,16 @@ import { View } from 'react-native';
 import { Stack, router, useFocusEffect, useLocalSearchParams } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import {
+  leerPerfilEntrenamiento,
+  normalizarUnidad,
   obtenerEjercicio,
   progresoEjercicio,
   type Ejercicio,
   type PuntoProgreso,
 } from '@/db/repo';
+import type { ObjetivoUsuario } from '@/utils/analisisRutina';
 import { fechaCorta } from '@/utils/fecha';
-import { formatoKg, formatoPesoSerie } from '@/utils/numeros';
+import { formatoKg, formatoPesoSerie, formatoValorUnidad, sufijoUnidad } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Chip, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
 import { GraficoLinea } from '@/components/Graficos';
@@ -25,16 +28,23 @@ export default function EjercicioProgresoScreen() {
   const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [ejercicio, setEjercicio] = useState<Ejercicio | null>(null);
+  const [objetivo, setObjetivo] = useState<ObjetivoUsuario>('hipertrofia');
   const [puntos, setPuntos] = useState<PuntoProgreso[]>([]);
   const [metrica, setMetrica] = useState<Metrica>('max_kg');
   const [verGuia, setVerGuia] = useState(false);
 
   const cargar = useCallback(async () => {
     if (!ejId) return;
-    const [e, p] = await Promise.all([obtenerEjercicio(db, ejId), progresoEjercicio(db, ejId)]);
+    const [e, p, perf] = await Promise.all([
+      obtenerEjercicio(db, ejId),
+      progresoEjercicio(db, ejId),
+      leerPerfilEntrenamiento(db),
+    ]);
     setEjercicio(e);
     setPuntos(p);
-    if (e?.peso_corporal === 1 && p.every((x) => x.max_kg === 0)) {
+    setObjetivo(perf.objetivo);
+    const sinPeso = p.length > 0 && p.every((x) => x.max_kg === 0);
+    if (sinPeso || (e && normalizarUnidad(e.unidad) !== 'reps' && sinPeso)) {
       setMetrica('max_reps');
     }
   }, [db, ejId]);
@@ -46,10 +56,11 @@ export default function EjercicioProgresoScreen() {
   );
 
   const esCorp = ejercicio?.peso_corporal === 1;
+  const unidad = normalizarUnidad(ejercicio?.unidad);
   const prKg = useMemo(() => Math.max(0, ...puntos.map((p) => p.max_kg)), [puntos]);
-  const prReps = useMemo(() => Math.max(0, ...puntos.map((p) => p.max_reps)), [puntos]);
+  const prValor = useMemo(() => Math.max(0, ...puntos.map((p) => p.max_reps)), [puntos]);
   const pr1rm = useMemo(() => Math.max(0, ...puntos.map((p) => p.mejor_1rm)), [puntos]);
-  const soloCorporal = esCorp && prKg === 0;
+  const sinPeso = prKg === 0;
 
   const datosGrafico = useMemo(
     () =>
@@ -59,6 +70,9 @@ export default function EjercicioProgresoScreen() {
       })),
     [puntos, metrica]
   );
+
+  const etiquetaMaxValor =
+    unidad === 'tiempo' ? 'Máx. tiempo' : unidad === 'metros' ? 'Máx. distancia' : 'Máx. reps';
 
   return (
     <>
@@ -85,19 +99,24 @@ export default function EjercicioProgresoScreen() {
         )}
 
         <Fila>
-          {soloCorporal ? (
-            <Stat valor={`${prReps} reps`} etiqueta="Máx. repeticiones" />
+          {sinPeso ? (
+            <Stat valor={formatoValorUnidad(prValor, unidad)} etiqueta={etiquetaMaxValor} />
           ) : (
             <Stat
               valor={esCorp ? `+${formatoKg(prKg)}` : formatoKg(prKg)}
               etiqueta={esCorp ? 'Máx. lastre (PR)' : 'Peso máximo (PR)'}
             />
           )}
-          {soloCorporal ? (
+          {sinPeso ? (
             <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
-          ) : (
+          ) : unidad === 'reps' ? (
             <>
               <Stat valor={formatoKg(pr1rm)} etiqueta="1RM estimado" />
+              <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
+            </>
+          ) : (
+            <>
+              <Stat valor={formatoValorUnidad(prValor, unidad)} etiqueta={etiquetaMaxValor} />
               <Stat valor={String(puntos.length)} etiqueta="Sesiones" />
             </>
           )}
@@ -106,21 +125,26 @@ export default function EjercicioProgresoScreen() {
         <Tarjeta style={{ gap: 10 }}>
           <Texto v="subtitulo">Evolución</Texto>
           <Fila style={{ flexWrap: 'wrap' }}>
-            {esCorp && (
-              <Chip texto="Máx. reps" activo={metrica === 'max_reps'} onPress={() => setMetrica('max_reps')} />
+            {(esCorp || unidad !== 'reps' || sinPeso) && (
+              <Chip texto={etiquetaMaxValor} activo={metrica === 'max_reps'} onPress={() => setMetrica('max_reps')} />
             )}
-            {!soloCorporal && (
+            {!sinPeso && (
               <>
                 <Chip
                   texto={esCorp ? 'Lastre máx.' : 'Peso máx.'}
                   activo={metrica === 'max_kg'}
                   onPress={() => setMetrica('max_kg')}
                 />
-                <Chip texto="1RM est." activo={metrica === 'mejor_1rm'} onPress={() => setMetrica('mejor_1rm')} />
+                {unidad === 'reps' && (
+                  <Chip texto="1RM est." activo={metrica === 'mejor_1rm'} onPress={() => setMetrica('mejor_1rm')} />
+                )}
               </>
             )}
           </Fila>
-          <GraficoLinea datos={datosGrafico} unidad={metrica === 'max_reps' ? 'reps' : 'kg'} />
+          <GraficoLinea
+            datos={datosGrafico}
+            unidad={metrica === 'max_reps' ? sufijoUnidad(unidad) : 'kg'}
+          />
         </Tarjeta>
 
         <View style={{ gap: 8 }}>
@@ -128,26 +152,36 @@ export default function EjercicioProgresoScreen() {
           {puntos.length === 0 ? (
             <Vacio icono="stats-chart-outline" titulo="Sin registros" />
           ) : (
-            [...puntos].reverse().map((p) => (
-              <Tarjeta key={p.sesion_id} onPress={() => router.push(`/sesion/${p.sesion_id}`)}>
-                <Fila style={{ justifyContent: 'space-between' }}>
-                  <View style={{ gap: 2 }}>
-                    <Texto negrita>{fechaCorta(p.fecha)}</Texto>
-                    <Texto v="pequeno">Máx. {p.max_reps} reps en una serie</Texto>
-                  </View>
-                  <View style={{ alignItems: 'flex-end' }}>
-                    <Texto negrita>
-                      {formatoPesoSerie(p.max_kg, esCorp)} × {p.max_kg > 0 ? p.reps_en_max : p.max_reps}
-                    </Texto>
-                    {p.mejor_1rm > 0 && <Texto v="pequeno">1RM ~{formatoKg(p.mejor_1rm)}</Texto>}
-                  </View>
-                </Fila>
-              </Tarjeta>
-            ))
+            [...puntos].reverse().map((p) => {
+              const u = normalizarUnidad(p.unidad);
+              return (
+                <Tarjeta key={p.sesion_id} onPress={() => router.push(`/sesion/${p.sesion_id}`)}>
+                  <Fila style={{ justifyContent: 'space-between' }}>
+                    <View style={{ gap: 2 }}>
+                      <Texto negrita>{fechaCorta(p.fecha)}</Texto>
+                      <Texto v="pequeno">Máx. {formatoValorUnidad(p.max_reps, u)} en una serie</Texto>
+                    </View>
+                    <View style={{ alignItems: 'flex-end' }}>
+                      <Texto negrita>
+                        {formatoPesoSerie(p.max_kg, esCorp)} ×{' '}
+                        {formatoValorUnidad(p.max_kg > 0 ? p.reps_en_max : p.max_reps, u)}
+                      </Texto>
+                      {u === 'reps' && p.mejor_1rm > 0 && (
+                        <Texto v="pequeno">1RM ~{formatoKg(p.mejor_1rm)}</Texto>
+                      )}
+                    </View>
+                  </Fila>
+                </Tarjeta>
+              );
+            })
           )}
         </View>
 
-        <FichaEjercicio ejercicio={verGuia ? ejercicio : null} onCerrar={() => setVerGuia(false)} />
+        <FichaEjercicio
+          ejercicio={verGuia ? ejercicio : null}
+          objetivo={objetivo}
+          onCerrar={() => setVerGuia(false)}
+        />
       </Pantalla>
     </>
   );

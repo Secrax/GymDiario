@@ -14,12 +14,25 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { GRUPOS, SUBGRUPOS, type GrupoMuscular, type TipoEjercicio } from '@/db/catalogo';
-import { crearEjercicio, listarEjercicios, type Ejercicio } from '@/db/repo';
+import {
+  GRUPOS,
+  SUBGRUPOS,
+  type GrupoMuscular,
+  type TipoEjercicio,
+  type UnidadEjercicio,
+} from '@/db/catalogo';
+import { crearEjercicio, leerPerfilEntrenamiento, listarEjercicios, type Ejercicio } from '@/db/repo';
+import type { ObjetivoUsuario } from '@/utils/analisisRutina';
 import { coincideBusqueda } from '@/utils/texto';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Chip, Entrada, Etiqueta, Fila, Texto } from './ui';
 import { FichaEjercicio } from './FichaEjercicio';
+
+const UNIDADES: { valor: UnidadEjercicio; etiqueta: string }[] = [
+  { valor: 'reps', etiqueta: 'Repeticiones' },
+  { valor: 'tiempo', etiqueta: 'Tiempo (seg)' },
+  { valor: 'metros', etiqueta: 'Metros (m)' },
+];
 
 export function SelectorEjercicio({
   visible,
@@ -41,6 +54,7 @@ export function SelectorEjercicio({
   const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [lista, setLista] = useState<Ejercicio[]>([]);
+  const [objetivo, setObjetivo] = useState<ObjetivoUsuario>('hipertrofia');
   const [busqueda, setBusqueda] = useState('');
   const [grupo, setGrupo] = useState<GrupoMuscular | 'Todos'>('Todos');
   const [subgrupo, setSubgrupo] = useState<string>('Todos');
@@ -52,6 +66,7 @@ export function SelectorEjercicio({
   const [nuevoSubgrupo, setNuevoSubgrupo] = useState<string>(SUBGRUPOS.Pecho[0]);
   const [nuevoEnfoque, setNuevoEnfoque] = useState('');
   const [nuevoTipo, setNuevoTipo] = useState<TipoEjercicio>('compuesto');
+  const [nuevaUnidad, setNuevaUnidad] = useState<UnidadEjercicio>('reps');
   const [nuevoCorporal, setNuevoCorporal] = useState(false);
   const [nuevoInstrucciones, setNuevoInstrucciones] = useState('');
   const [nuevoCuidados, setNuevoCuidados] = useState('');
@@ -59,7 +74,10 @@ export function SelectorEjercicio({
 
   useEffect(() => {
     if (visible) {
-      listarEjercicios(db).then(setLista);
+      Promise.all([listarEjercicios(db), leerPerfilEntrenamiento(db)]).then(([ejs, perf]) => {
+        setLista(ejs);
+        setObjetivo(perf.objetivo);
+      });
       setBusqueda('');
       setCreando(false);
       setFicha(null);
@@ -85,6 +103,7 @@ export function SelectorEjercicio({
         e.nombre,
         e.grupo,
         e.subgrupo,
+        e.musculos,
         e.enfoque,
         e.peso_corporal ? 'peso corporal' : ''
       );
@@ -103,6 +122,8 @@ export function SelectorEjercicio({
       subgrupo: nuevoSubgrupo,
       enfoque: nuevoEnfoque,
       tipo: nuevoTipo,
+      unidad: nuevaUnidad,
+      musculos: nuevoSubgrupo,
       pesoCorporal: nuevoCorporal,
       instrucciones: nuevoInstrucciones,
       cuidados: nuevoCuidados,
@@ -115,6 +136,9 @@ export function SelectorEjercicio({
       subgrupo: nuevoSubgrupo,
       enfoque: nuevoEnfoque.trim(),
       tipo: nuevoTipo,
+      unidad: nuevaUnidad,
+      imagen: '',
+      musculos: nuevoSubgrupo,
       peso_corporal: nuevoCorporal ? 1 : 0,
       instrucciones: nuevoInstrucciones.trim(),
       cuidados: nuevoCuidados.trim(),
@@ -127,6 +151,7 @@ export function SelectorEjercicio({
     setNuevoInstrucciones('');
     setNuevoCuidados('');
     setNuevoVariantes('');
+    setNuevaUnidad('reps');
     setNuevoCorporal(false);
     setCreando(false);
     onElegir(nuevo);
@@ -151,7 +176,7 @@ export function SelectorEjercicio({
               etiqueta="Nombre del ejercicio"
               value={nuevoNombre}
               onChangeText={setNuevoNombre}
-              placeholder="Ej: Press militar con mancuernas"
+              placeholder="Ej: Remo Gironda unilateral"
               autoFocus
             />
 
@@ -173,6 +198,20 @@ export function SelectorEjercicio({
                     texto={sg}
                     activo={nuevoSubgrupo === sg}
                     onPress={() => setNuevoSubgrupo(sg)}
+                  />
+                ))}
+              </Fila>
+            </View>
+
+            <View style={{ gap: 6 }}>
+              <Texto v="sec">Medir por</Texto>
+              <Fila style={{ flexWrap: 'wrap' }}>
+                {UNIDADES.map((u) => (
+                  <Chip
+                    key={u.valor}
+                    texto={u.etiqueta}
+                    activo={nuevaUnidad === u.valor}
+                    onPress={() => setNuevaUnidad(u.valor)}
                   />
                 ))}
               </Fila>
@@ -204,7 +243,7 @@ export function SelectorEjercicio({
             <Fila style={{ justifyContent: 'space-between' }}>
               <View style={{ flex: 1, paddingRight: 8 }}>
                 <Texto negrita>Ejercicio de peso corporal</Texto>
-                <Texto v="pequeno">El peso extra (kg) será opcional (ej: flexiones, dominadas).</Texto>
+                <Texto v="pequeno">El peso extra (kg) será opcional (ej: flexiones, dominadas, plancha).</Texto>
               </View>
               <Switch
                 value={nuevoCorporal}
@@ -255,7 +294,7 @@ export function SelectorEjercicio({
               <Entrada
                 value={busqueda}
                 onChangeText={setBusqueda}
-                placeholder="Buscar ejercicio o músculo (ej: isquios, press pallof)..."
+                placeholder="Buscar ejercicio o músculo (ej: gironda, isquios)..."
               />
               <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
                 <Chip texto="Todos" activo={grupo === 'Todos'} onPress={() => seleccionarGrupo('Todos')} />
@@ -321,6 +360,8 @@ export function SelectorEjercicio({
                           {item.subgrupo ? <Etiqueta texto={item.subgrupo} color={colorSub} /> : null}
                           <Texto v="pequeno">{item.tipo === 'compuesto' ? 'Compuesto' : 'Aislamiento'}</Texto>
                           {item.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
+                          {item.unidad === 'tiempo' && <Etiqueta texto="Tiempo" color={c.acento} />}
+                          {item.unidad === 'metros' && <Etiqueta texto="Metros" color={c.acento} />}
                         </Fila>
                       </View>
                       <Fila gap={4}>
@@ -353,6 +394,7 @@ export function SelectorEjercicio({
 
         <FichaEjercicio
           ejercicio={ficha}
+          objetivo={objetivo}
           onCerrar={() => setFicha(null)}
           onAgregar={
             ficha

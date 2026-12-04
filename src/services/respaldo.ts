@@ -29,7 +29,7 @@ function migrarGrupoLegacy(grupo: string, subgrupo: string): [string, string] {
 export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
   const data: RespaldoData = {
     app: 'GymDiario',
-    version: 3,
+    version: 4,
     exportado: new Date().toISOString(),
     tablas: {
       ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
@@ -97,14 +97,17 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
         const [grp, sub] = migrarGrupoLegacy(String(e.grupo ?? 'Otros'), String(e.subgrupo ?? ''));
         await db.runAsync(
           `INSERT INTO ejercicio
-            (id, nombre, grupo, subgrupo, enfoque, tipo, peso_corporal, instrucciones, cuidados, variantes, personalizado, archivado)
-           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            (id, nombre, grupo, subgrupo, enfoque, tipo, unidad, imagen, musculos, peso_corporal, instrucciones, cuidados, variantes, personalizado, archivado)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
           Number(e.id),
           String(e.nombre ?? ''),
           grp,
           sub,
           String(e.enfoque ?? ''),
           String(e.tipo ?? 'aislamiento'),
+          String(e.unidad ?? 'reps'),
+          String(e.imagen ?? ''),
+          String(e.musculos ?? ''),
           Number(e.peso_corporal ?? 0),
           String(e.instrucciones ?? ''),
           String(e.cuidados ?? ''),
@@ -125,13 +128,14 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const re of rutina_ejercicio ?? []) {
         await db.runAsync(
-          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, kg_obj, series_detalle, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO rutina_ejercicio (id, dia, ejercicio_id, orden, series_obj, reps_obj, unidad, kg_obj, series_detalle, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           Number(re.id),
           Number(re.dia),
           Number(re.ejercicio_id),
           Number(re.orden ?? 0),
           Number(re.series_obj ?? 3),
           String(re.reps_obj ?? '10'),
+          String(re.unidad ?? 'reps'),
           re.kg_obj === null || re.kg_obj === undefined ? null : Number(re.kg_obj),
           String(re.series_detalle ?? ''),
           String(re.notas ?? '')
@@ -152,14 +156,15 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const sr of serie ?? []) {
         await db.runAsync(
-          'INSERT INTO serie (id, sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO serie (id, sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps, unidad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
           Number(sr.id),
           Number(sr.sesion_id),
           Number(sr.ejercicio_id),
           Number(sr.orden_ejercicio ?? 0),
           Number(sr.numero ?? 1),
           Number(sr.kg ?? 0),
-          Number(sr.reps ?? 0)
+          Number(sr.reps ?? 0),
+          String(sr.unidad ?? 'reps')
         );
       }
 

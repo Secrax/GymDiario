@@ -2,14 +2,23 @@ import { useCallback, useMemo, useState } from 'react';
 import { Alert, Modal, Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
 import { useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
-import { GRUPOS, SUBGRUPOS, type GrupoMuscular, type TipoEjercicio } from '@/db/catalogo';
+import {
+  GRUPOS,
+  SUBGRUPOS,
+  type GrupoMuscular,
+  type TipoEjercicio,
+  type UnidadEjercicio,
+} from '@/db/catalogo';
 import {
   crearEjercicio,
   editarEjercicio,
   eliminarEjercicio,
+  leerPerfilEntrenamiento,
   listarEjercicios,
+  normalizarUnidad,
   type Ejercicio,
 } from '@/db/repo';
+import type { ObjetivoUsuario } from '@/utils/analisisRutina';
 import { coincideBusqueda } from '@/utils/texto';
 import { useTema } from '@/theme/TemaContext';
 import {
@@ -25,12 +34,19 @@ import {
 } from '@/components/ui';
 import { FichaEjercicio } from '@/components/FichaEjercicio';
 
+const UNIDADES: { valor: UnidadEjercicio; etiqueta: string }[] = [
+  { valor: 'reps', etiqueta: 'Repeticiones' },
+  { valor: 'tiempo', etiqueta: 'Tiempo (seg)' },
+  { valor: 'metros', etiqueta: 'Metros (m)' },
+];
+
 export default function EjerciciosScreen() {
   const db = useSQLiteContext();
   const { c, oscuro } = useTema();
   const colorSub = oscuro ? '#90CAF9' : '#1565C0';
 
   const [lista, setLista] = useState<Ejercicio[]>([]);
+  const [objetivo, setObjetivo] = useState<ObjetivoUsuario>('hipertrofia');
   const [busqueda, setBusqueda] = useState('');
   const [grupoFiltro, setGrupoFiltro] = useState<GrupoMuscular | 'Todos'>('Todos');
   const [subgrupoFiltro, setSubgrupoFiltro] = useState<string>('Todos');
@@ -43,13 +59,18 @@ export default function EjerciciosScreen() {
   const [subgrupo, setSubgrupo] = useState<string>(SUBGRUPOS.Pecho[0]);
   const [enfoque, setEnfoque] = useState('');
   const [tipo, setTipo] = useState<TipoEjercicio>('compuesto');
+  const [unidad, setUnidad] = useState<UnidadEjercicio>('reps');
+  const [imagenEdit, setImagenEdit] = useState('');
+  const [musculosEdit, setMusculosEdit] = useState('');
   const [pesoCorporal, setPesoCorporal] = useState(false);
   const [instrucciones, setInstrucciones] = useState('');
   const [cuidados, setCuidados] = useState('');
   const [variantes, setVariantes] = useState('');
 
   const cargar = useCallback(async () => {
-    setLista(await listarEjercicios(db));
+    const [ejs, perf] = await Promise.all([listarEjercicios(db), leerPerfilEntrenamiento(db)]);
+    setLista(ejs);
+    setObjetivo(perf.objetivo);
   }, [db]);
 
   useFocusEffect(
@@ -77,6 +98,7 @@ export default function EjerciciosScreen() {
         e.nombre,
         e.grupo,
         e.subgrupo,
+        e.musculos,
         e.enfoque,
         e.peso_corporal ? 'peso corporal' : ''
       );
@@ -91,6 +113,9 @@ export default function EjerciciosScreen() {
     setSubgrupo(subgrupoFiltro !== 'Todos' ? subgrupoFiltro : SUBGRUPOS[gInit][0] ?? '');
     setEnfoque('');
     setTipo('compuesto');
+    setUnidad('reps');
+    setImagenEdit('');
+    setMusculosEdit('');
     setPesoCorporal(false);
     setInstrucciones('');
     setCuidados('');
@@ -105,6 +130,9 @@ export default function EjerciciosScreen() {
     setSubgrupo(e.subgrupo || SUBGRUPOS[e.grupo]?.[0] || '');
     setEnfoque(e.enfoque || '');
     setTipo(e.tipo);
+    setUnidad(normalizarUnidad(e.unidad));
+    setImagenEdit(e.imagen || '');
+    setMusculosEdit(e.musculos || '');
     setPesoCorporal(e.peso_corporal === 1);
     setInstrucciones(e.instrucciones || '');
     setCuidados(e.cuidados || '');
@@ -123,6 +151,9 @@ export default function EjerciciosScreen() {
       subgrupo,
       enfoque,
       tipo,
+      unidad,
+      imagen: imagenEdit,
+      musculos: musculosEdit || subgrupo,
       pesoCorporal,
       instrucciones,
       cuidados,
@@ -160,7 +191,7 @@ export default function EjerciciosScreen() {
       <Entrada
         value={busqueda}
         onChangeText={setBusqueda}
-        placeholder="Buscar ejercicio o músculo (ej: isquios, extensiones)..."
+        placeholder="Buscar ejercicio o músculo (ej: gironda, isquios)..."
       />
 
       <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6 }}>
@@ -204,6 +235,8 @@ export default function EjerciciosScreen() {
                 {e.subgrupo ? <Etiqueta texto={e.subgrupo} color={colorSub} /> : null}
                 <Texto v="pequeno">{e.tipo === 'compuesto' ? 'Compuesto' : 'Aislamiento'}</Texto>
                 {e.peso_corporal === 1 && <Etiqueta texto="Corporal" color={c.exito} />}
+                {e.unidad === 'tiempo' && <Etiqueta texto="Tiempo" color={c.acento} />}
+                {e.unidad === 'metros' && <Etiqueta texto="Metros" color={c.acento} />}
                 {e.personalizado === 1 && <Texto v="pequeno">· Propio</Texto>}
               </Fila>
             </View>
@@ -225,7 +258,7 @@ export default function EjerciciosScreen() {
         </Tarjeta>
       ))}
 
-      <FichaEjercicio ejercicio={ficha} onCerrar={() => setFicha(null)} />
+      <FichaEjercicio ejercicio={ficha} objetivo={objetivo} onCerrar={() => setFicha(null)} />
 
       <Modal visible={modal} transparent animationType="fade" onRequestClose={() => setModal(false)}>
         <Pressable
@@ -266,6 +299,15 @@ export default function EjerciciosScreen() {
                 </Fila>
               </View>
 
+              <View style={{ gap: 6 }}>
+                <Texto v="sec">Medir por</Texto>
+                <Fila style={{ flexWrap: 'wrap' }}>
+                  {UNIDADES.map((u) => (
+                    <Chip key={u.valor} texto={u.etiqueta} activo={unidad === u.valor} onPress={() => setUnidad(u.valor)} />
+                  ))}
+                </Fila>
+              </View>
+
               <Entrada
                 etiqueta="Enfoque del trabajo (opcional)"
                 value={enfoque}
@@ -284,7 +326,7 @@ export default function EjerciciosScreen() {
               <Fila style={{ justifyContent: 'space-between' }}>
                 <View style={{ flex: 1, paddingRight: 8 }}>
                   <Texto negrita>Peso corporal</Texto>
-                  <Texto v="pequeno">Peso extra opcional (ej: flexiones, dominadas).</Texto>
+                  <Texto v="pequeno">Peso extra opcional (ej: flexiones, dominadas, plancha).</Texto>
                 </View>
                 <Switch
                   value={pesoCorporal}
