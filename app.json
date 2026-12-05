@@ -2,7 +2,7 @@
   "expo": {
     "name": "GymDiario",
     "slug": "gymdiario",
-    "version": "1.5.0",
+    "version": "1.5.1",
     "scheme": "gymdiario",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -13,7 +13,7 @@
     },
     "android": {
       "package": "com.secrax.gymdiario",
-      "versionCode": 10500,
+      "versionCode": 10501,
       "permissions": [
         "REQUEST_INSTALL_PACKAGES"
       ],

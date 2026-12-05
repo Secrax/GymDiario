@@ -5,11 +5,8 @@ import { Texto } from './ui';
 
 /**
  * Imágenes 3D uniformes (estilo maniquí liso sin músculos faciales) organizadas en:
- *  - `assets/musculos/aislados/`    -> ejercicios que trabajan 1 grupo muscular concreto
- *  - `assets/musculos/combinados/`  -> ejercicios que trabajan 2 o 3 grupos musculares a la vez
- *
- * Las combinaciones pendientes de la ronda 2 usan temporalmente la foto 3D de su músculo principal
- * (cero muñecos 2D) y se reemplazarán al generar las 8 combinaciones restantes.
+ *  - `assets/musculos/aislados/`    -> ejercicios que trabajan 1 grupo muscular concreto (19/19)
+ *  - `assets/musculos/combinados/`  -> ejercicios que trabajan 2 o 3 grupos musculares a la vez (9 integradas)
  */
 const IMAGENES_3D: Record<ClaveImagenMusculo, ImageSourcePropType> = {
   // ===== AISLADOS (19/19 en 3D) =====
@@ -33,20 +30,20 @@ const IMAGENES_3D: Record<ClaveImagenMusculo, ImageSourcePropType> = {
   pantorrillas: require('../../assets/musculos/aislados/pantorrillas.jpg'),
   abdominales: require('../../assets/musculos/aislados/abdominales.jpg'),
 
-  // ===== COMBINADOS =====
+  // ===== COMBINADOS (9 en 3D) =====
   cuadriceps_gluteos: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
   gluteos_isquios_lumbares: require('../../assets/musculos/combinados/gluteos_isquios_lumbares.jpg'),
   deltoides_anterior_lateral: require('../../assets/musculos/combinados/deltoides_anterior_lateral.jpg'),
+  dorsales_espalda_media: require('../../assets/musculos/combinados/dorsales_espalda_media.jpg'),
+  pecho_deltoides_anterior: require('../../assets/musculos/combinados/pecho_deltoides_anterior.jpg'),
+  pecho_triceps: require('../../assets/musculos/combinados/pecho_triceps.jpg'),
+  biceps_antebrazos: require('../../assets/musculos/combinados/biceps_antebrazos.jpg'),
+  abdominales_oblicuos: require('../../assets/musculos/combinados/abdominales_oblicuos.jpg'),
+  cuerpo_completo: require('../../assets/musculos/combinados/cuerpo_completo.jpg'),
 
-  // Combinaciones pendientes (usan temporalmente foto 3D del músculo principal hasta la ronda 2)
-  dorsales_espalda_media: require('../../assets/musculos/aislados/dorsales.jpg'),
-  pecho_deltoides_anterior: require('../../assets/musculos/aislados/pecho_medio.jpg'),
-  pecho_triceps: require('../../assets/musculos/aislados/triceps.jpg'),
-  biceps_antebrazos: require('../../assets/musculos/aislados/antebrazos.jpg'),
-  abdominales_oblicuos: require('../../assets/musculos/aislados/abdominales.jpg'),
+  // Combinaciones pendientes finales (2 claves; usan temporalmente foto 3D afín hasta el próximo reinicio de cupo)
   cuadriceps_gluteos_aductores: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
   deltoides_posterior_espalda_media: require('../../assets/musculos/aislados/deltoides_posterior.jpg'),
-  cuerpo_completo: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
 };
 
 const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = {
@@ -70,7 +67,7 @@ const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = 
   pantorrillas: { titulo: 'Pantorrillas (gemelo y sóleo)', vista: 'Vista posterior' },
   abdominales: { titulo: 'Recto abdominal', vista: 'Vista frontal' },
   pecho_deltoides_anterior: { titulo: 'Pecho · Deltoides anterior', vista: 'Vista frontal' },
-  pecho_triceps: { titulo: 'Tríceps · Pecho', vista: 'Vista posterior' },
+  pecho_triceps: { titulo: 'Pecho · Tríceps', vista: 'Frente y espalda' },
   dorsales_espalda_media: { titulo: 'Dorsales · Espalda media', vista: 'Vista posterior' },
   deltoides_anterior_lateral: { titulo: 'Deltoides anterior · Lateral', vista: 'Vista frontal' },
   deltoides_posterior_espalda_media: { titulo: 'Deltoides posterior · Espalda media', vista: 'Vista posterior' },
