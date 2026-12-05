@@ -6,7 +6,7 @@ import { normalizarTexto } from '@/utils/texto';
 import { parsearRango } from '@/utils/progresion';
 
 export const DB_NAME = 'gymdiario.db';
-const DB_VERSION = 5;
+const DB_VERSION = 6;
 
 async function columnaExiste(db: SQLiteDatabase, tabla: string, col: string) {
   const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tabla})`);
@@ -114,7 +114,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         }
       });
     }
-    version = 5;
+    version = 6;
   }
 
   if (version < 2) {
@@ -335,6 +335,31 @@ export async function migrarDb(db: SQLiteDatabase) {
     });
 
     version = 5;
+  }
+
+  if (version < 6) {
+    // Actualizar imágenes 3D combinadas (incl. cuadriceps_gluteos_pantorrillas en Pliometría)
+    const existentes = await db.getAllAsync<{ id: number; nombre: string; personalizado: number }>(
+      'SELECT id, nombre, personalizado FROM ejercicio'
+    );
+    const porNombre = new Map<string, { id: number; personalizado: number }>();
+    for (const e of existentes) {
+      porNombre.set(normalizarTexto(e.nombre), { id: e.id, personalizado: e.personalizado });
+    }
+    await db.withTransactionAsync(async () => {
+      for (const item of CATALOGO) {
+        const ex = porNombre.get(normalizarTexto(item.nombre));
+        if (ex && ex.personalizado === 0) {
+          await db.runAsync(
+            'UPDATE ejercicio SET imagen = ?, musculos = ? WHERE id = ?',
+            item.imagen,
+            item.musculos,
+            ex.id
+          );
+        }
+      }
+    });
+    version = 6;
   }
 
   // Asegurar fecha_inicio para el mapa de calendario y racha (desde que usa la app)

@@ -70,6 +70,7 @@ export type ClaveImagenMusculo =
   | 'biceps_antebrazos'
   | 'cuadriceps_gluteos'
   | 'cuadriceps_gluteos_aductores'
+  | 'cuadriceps_gluteos_pantorrillas'
   | 'gluteos_isquios_lumbares'
   | 'abdominales_oblicuos'
   | 'cuerpo_completo';
@@ -299,13 +300,13 @@ export const CATALOGO: CatalogoItem[] = [
   e('Dead bug', 'Core', 'Estabilidad', 'Estabilidad lumbo-pélvica · enseña a activar el abdomen sin arquear la espalda', 'aislamiento', 'dead_bug', 'abdominales_oblicuos', 'Core profundo · Abdominales', { pesoCorporal: true }),
 
   // ================= PLIOMETRÍA =================
-  e('Saltos al cajón (box jump)', 'Pliometría', 'Saltos verticales', 'Salto explosivo al cajón · potencia de extensión de cadera, cuádriceps y glúteos', 'compuesto', 'box_jump', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
-  e('Saltos de longitud (broad jump)', 'Pliometría', 'Saltos horizontales', 'Salto horizontal máximo · potencia explosiva de glúteos, isquios y cuádriceps', 'compuesto', 'broad_jump', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps · Isquios · Pantorrillas', { pesoCorporal: true, permiteMetros: true }),
-  e('Saltos con sentadilla (jump squat)', 'Pliometría', 'Saltos verticales', 'Sentadilla explosiva con salto · potencia vertical de piernas', 'compuesto', 'jump_squat', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
-  e('Saltos con zancada alterna (lunge jumps)', 'Pliometría', 'Saltos verticales', 'Pliometría unilateral · potencia, coordinación y resistencia de piernas', 'compuesto', 'lunge_jumps', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Estabilidad', { pesoCorporal: true }),
-  e('Saltos en profundidad (depth jump)', 'Pliometría', 'Saltos verticales', 'Pliometría reactiva desde cajón · fuerza reactiva de tendón y salto vertical', 'compuesto', 'depth_jump', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
-  e('Saltos laterales (skater jumps)', 'Pliometría', 'Agilidad', 'Desplazamiento lateral explosivo · glúteo medio, estabilidad de rodilla y agilidad', 'compuesto', 'skater_jumps', 'cuadriceps_gluteos', 'Glúteos · Cuádriceps · Pantorrillas', { pesoCorporal: true }),
-  e('Saltos a una pierna (single-leg hop)', 'Pliometría', 'Saltos horizontales', 'Salto unilateral · potencia elástica de tobillo, pantorrillas y pierna', 'compuesto', 'single_leg_hop', 'pantorrillas', 'Pantorrillas · Cuádriceps · Glúteos', { pesoCorporal: true, permiteMetros: true }),
+  e('Saltos al cajón (box jump)', 'Pliometría', 'Saltos verticales', 'Salto explosivo al cajón · potencia de extensión de cadera, cuádriceps y glúteos', 'compuesto', 'box_jump', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos de longitud (broad jump)', 'Pliometría', 'Saltos horizontales', 'Salto horizontal máximo · potencia explosiva de glúteos, isquios y cuádriceps', 'compuesto', 'broad_jump', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true, permiteMetros: true }),
+  e('Saltos con sentadilla (jump squat)', 'Pliometría', 'Saltos verticales', 'Sentadilla explosiva con salto · potencia vertical de piernas', 'compuesto', 'jump_squat', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos con zancada alterna (lunge jumps)', 'Pliometría', 'Saltos verticales', 'Pliometría unilateral · potencia, coordinación y resistencia de piernas', 'compuesto', 'lunge_jumps', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos en profundidad (depth jump)', 'Pliometría', 'Saltos verticales', 'Pliometría reactiva desde cajón · fuerza reactiva de tendón y salto vertical', 'compuesto', 'depth_jump', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos laterales (skater jumps)', 'Pliometría', 'Agilidad', 'Desplazamiento lateral explosivo · glúteo medio, estabilidad de rodilla y agilidad', 'compuesto', 'skater_jumps', 'cuadriceps_gluteos_pantorrillas', 'Glúteos · Cuádriceps · Pantorrillas', { pesoCorporal: true }),
+  e('Saltos a una pierna (single-leg hop)', 'Pliometría', 'Saltos horizontales', 'Salto unilateral · potencia elástica de tobillo, pantorrillas y pierna', 'compuesto', 'single_leg_hop', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { pesoCorporal: true, permiteMetros: true }),
   e('Saltos a la cuerda (comba)', 'Pliometría', 'Agilidad', 'Pliometría rítmica por tiempo · resistencia de pantorrillas, coordinación y cardio', 'aislamiento', 'salto_cuerda', 'pantorrillas', 'Pantorrillas · Core · Hombros', { pesoCorporal: true, unidad: 'tiempo' }),
   e('Lanzamiento de balón medicinal (slam)', 'Pliometría', 'Potencia tren superior', 'Lanzamiento explosivo al suelo · potencia de core, dorsales y hombros', 'compuesto', 'medball_slam', 'abdominales_oblicuos', 'Core · Dorsales · Hombros'),
   e('Pase de pecho con balón medicinal', 'Pliometría', 'Potencia tren superior', 'Empuje explosivo contra pared · potencia horizontal de pecho y tríceps', 'compuesto', 'medball_chest', 'pecho_deltoides_anterior', 'Pectoral mayor · Tríceps · Deltoides anterior'),
@@ -313,7 +314,7 @@ export const CATALOGO: CatalogoItem[] = [
   // ================= OTROS =================
   e('Farmer walk (paseo del granjero)', 'Otros', 'Fuerza / Agarre', 'Transporte pesado por metros o tiempo · agarre, trapecios y core', 'compuesto', 'farmer_walk', 'cuerpo_completo', 'Antebrazos · Trapecio · Core · Piernas', { unidad: 'metros' }),
   e('Paseo de maleta unilateral (suitcase carry)', 'Otros', 'Fuerza / Agarre', 'Carga a un solo lado por metros o tiempo · oblicuos, agarre y postura', 'compuesto', 'farmer_walk', 'abdominales_oblicuos', 'Oblicuos · Antebrazos · Trapecio', { unidad: 'metros' }),
-  e('Empuje de trineo (sled push)', 'Otros', 'Cuerpo completo', 'Empuje por metros · potencia de piernas y cardio sin impacto excéntrico', 'compuesto', 'trineo', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Pantorrillas', { unidad: 'metros' }),
+  e('Empuje de trineo (sled push)', 'Otros', 'Cuerpo completo', 'Empuje por metros · potencia de piernas y cardio sin impacto excéntrico', 'compuesto', 'trineo', 'cuadriceps_gluteos_pantorrillas', 'Cuádriceps · Glúteos · Pantorrillas', { unidad: 'metros' }),
   e('Arrastre de trineo (sled pull)', 'Otros', 'Cuerpo completo', 'Arrastre hacia atrás por metros · cuádriceps, salud de rodillas y resistencia', 'compuesto', 'trineo', 'cuadriceps_gluteos', 'Cuádriceps · Glúteos · Espalda', { unidad: 'metros' }),
   e('Clean (cargada)', 'Otros', 'Cuerpo completo', 'Levantamiento olímpico · potencia explosiva de cadera, espalda y hombros', 'compuesto', 'clean', 'cuerpo_completo', 'Piernas · Glúteos · Espalda · Hombros'),
   e('Kettlebell swing', 'Otros', 'Cuerpo completo', 'Bisagra explosiva · potencia de glúteos, isquios y cardio', 'compuesto', 'kb_swing', 'gluteos_isquios_lumbares', 'Glúteos · Isquios · Lumbares'),

@@ -6,7 +6,7 @@ import { Texto } from './ui';
 /**
  * Imágenes 3D uniformes (estilo maniquí liso sin músculos faciales) organizadas en:
  *  - `assets/musculos/aislados/`    -> ejercicios que trabajan 1 grupo muscular concreto (19/19)
- *  - `assets/musculos/combinados/`  -> ejercicios que trabajan 2 o 3 grupos musculares a la vez (9 integradas)
+ *  - `assets/musculos/combinados/`  -> ejercicios que trabajan 2 o 3 grupos musculares a la vez (12/12)
  */
 const IMAGENES_3D: Record<ClaveImagenMusculo, ImageSourcePropType> = {
   // ===== AISLADOS (19/19 en 3D) =====
@@ -30,20 +30,19 @@ const IMAGENES_3D: Record<ClaveImagenMusculo, ImageSourcePropType> = {
   pantorrillas: require('../../assets/musculos/aislados/pantorrillas.jpg'),
   abdominales: require('../../assets/musculos/aislados/abdominales.jpg'),
 
-  // ===== COMBINADOS (9 en 3D) =====
+  // ===== COMBINADOS (12/12 en 3D) =====
   cuadriceps_gluteos: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
+  cuadriceps_gluteos_aductores: require('../../assets/musculos/combinados/cuadriceps_gluteos_aductores.jpg'),
+  cuadriceps_gluteos_pantorrillas: require('../../assets/musculos/combinados/cuadriceps_gluteos_pantorrillas.jpg'),
   gluteos_isquios_lumbares: require('../../assets/musculos/combinados/gluteos_isquios_lumbares.jpg'),
   deltoides_anterior_lateral: require('../../assets/musculos/combinados/deltoides_anterior_lateral.jpg'),
+  deltoides_posterior_espalda_media: require('../../assets/musculos/combinados/deltoides_posterior_espalda_media.jpg'),
   dorsales_espalda_media: require('../../assets/musculos/combinados/dorsales_espalda_media.jpg'),
   pecho_deltoides_anterior: require('../../assets/musculos/combinados/pecho_deltoides_anterior.jpg'),
   pecho_triceps: require('../../assets/musculos/combinados/pecho_triceps.jpg'),
   biceps_antebrazos: require('../../assets/musculos/combinados/biceps_antebrazos.jpg'),
   abdominales_oblicuos: require('../../assets/musculos/combinados/abdominales_oblicuos.jpg'),
   cuerpo_completo: require('../../assets/musculos/combinados/cuerpo_completo.jpg'),
-
-  // Combinaciones pendientes finales (2 claves; usan temporalmente foto 3D afín hasta el próximo reinicio de cupo)
-  cuadriceps_gluteos_aductores: require('../../assets/musculos/combinados/cuadriceps_gluteos.jpg'),
-  deltoides_posterior_espalda_media: require('../../assets/musculos/aislados/deltoides_posterior.jpg'),
 };
 
 const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = {
@@ -74,6 +73,7 @@ const METADATA: Record<ClaveImagenMusculo, { titulo: string; vista: string }> = 
   biceps_antebrazos: { titulo: 'Bíceps · Antebrazos', vista: 'Vista frontal' },
   cuadriceps_gluteos: { titulo: 'Cuádriceps · Glúteos', vista: 'Frente y espalda' },
   cuadriceps_gluteos_aductores: { titulo: 'Cuádriceps · Glúteos · Aductores', vista: 'Frente y espalda' },
+  cuadriceps_gluteos_pantorrillas: { titulo: 'Cuádriceps · Glúteos · Pantorrillas', vista: 'Frente y espalda' },
   gluteos_isquios_lumbares: { titulo: 'Glúteos · Isquios · Lumbares', vista: 'Vista posterior' },
   abdominales_oblicuos: { titulo: 'Abdominales · Oblicuos', vista: 'Vista frontal' },
   cuerpo_completo: { titulo: 'Cuerpo completo', vista: 'Frente y espalda' },
@@ -116,7 +116,7 @@ export function resolverClaveImagen(
   if (g.includes('hombro')) return 'deltoides_anterior_lateral';
   if (g.includes('brazo')) return 'biceps';
   if (g.includes('pierna')) return 'cuadriceps_gluteos';
-  if (g.includes('pliometr') || s.includes('salto')) return 'cuadriceps_gluteos';
+  if (g.includes('pliometr') || s.includes('salto')) return 'cuadriceps_gluteos_pantorrillas';
   if (g.includes('core')) return 'abdominales_oblicuos';
   return 'cuerpo_completo';
 }
