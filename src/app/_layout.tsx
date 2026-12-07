@@ -7,6 +7,7 @@ import * as SystemUI from 'expo-system-ui';
 import { DB_NAME, migrarDb } from '@/db/schema';
 import { TemaProvider, useTema } from '@/theme/TemaContext';
 import { buscarActualizacion, descargarEInstalarApk } from '@/services/actualizacion';
+import { configurarNotificaciones } from '@/services/notificaciones';
 
 function Cargando() {
   return (
@@ -23,6 +24,10 @@ function Navegacion() {
   useEffect(() => {
     SystemUI.setBackgroundColorAsync(c.fondo).catch(() => {});
   }, [c.fondo]);
+
+  useEffect(() => {
+    configurarNotificaciones();
+  }, []);
 
   // Revisión automática y silenciosa de actualizaciones al abrir la app
   useEffect(() => {

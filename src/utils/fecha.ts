@@ -58,3 +58,13 @@ export function sumarDias(d: Date, n: number) {
 export function inicioSemana(d: Date) {
   return sumarDias(new Date(d.getFullYear(), d.getMonth(), d.getDate()), -(diaSemana(d) - 1));
 }
+
+/** Formatea una duración en segundos de forma legible (ej. "48 min" o "1 h 12 min"). */
+export function formatoDuracion(segundos: number): string {
+  if (!segundos || segundos <= 0) return '';
+  const mins = Math.max(1, Math.round(segundos / 60));
+  if (mins < 60) return `${mins} min`;
+  const h = Math.floor(mins / 60);
+  const r = mins % 60;
+  return r === 0 ? `${h} h` : `${h} h ${r} min`;
+}

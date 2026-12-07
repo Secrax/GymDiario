@@ -10,10 +10,14 @@ import {
   type ModoTema,
 } from '@/theme/TemaContext';
 import {
+  PREFS_ENTRENO_DEFECTO,
   guardarPerfilEntrenamiento,
+  guardarPreferenciasEntreno,
   guardarVisibilidadProgreso,
   leerPerfilEntrenamiento,
+  leerPreferenciasEntreno,
   leerVisibilidadProgreso,
+  type PreferenciasEntreno,
   type SeccionProgreso,
   type VisibilidadProgreso,
 } from '@/db/repo';
@@ -41,6 +45,7 @@ const MODOS: { valor: ModoTema; etiqueta: string }[] = [
 const SECCIONES_PROGRESO: { clave: SeccionProgreso; etiqueta: string }[] = [
   { clave: 'resumen', etiqueta: 'Resumen y rachas' },
   { clave: 'calendario', etiqueta: 'Calendario de asistencia' },
+  { clave: 'corporal', etiqueta: 'Peso corporal y medidas' },
   { clave: 'records', etiqueta: 'Récords personales (PR)' },
 ];
 
@@ -66,15 +71,22 @@ export default function AjustesScreen() {
   const [visProgreso, setVisProgreso] = useState<VisibilidadProgreso>({
     resumen: true,
     calendario: true,
+    corporal: true,
     records: true,
   });
   const [perfil, setPerfil] = useState<PerfilEntrenamiento>(PERFIL_DEFECTO);
+  const [prefsEntreno, setPrefsEntreno] = useState<PreferenciasEntreno>(PREFS_ENTRENO_DEFECTO);
 
   useFocusEffect(
     useCallback(() => {
-      Promise.all([leerVisibilidadProgreso(db), leerPerfilEntrenamiento(db)]).then(([v, p]) => {
+      Promise.all([
+        leerVisibilidadProgreso(db),
+        leerPerfilEntrenamiento(db),
+        leerPreferenciasEntreno(db),
+      ]).then(([v, p, pe]) => {
         setVisProgreso(v);
         setPerfil(p);
+        setPrefsEntreno(pe);
       });
     }, [db])
   );
@@ -87,6 +99,11 @@ export default function AjustesScreen() {
   const cambiarPerfil = async (parcial: Partial<PerfilEntrenamiento>) => {
     setPerfil((prev) => ({ ...prev, ...parcial }));
     await guardarPerfilEntrenamiento(db, parcial);
+  };
+
+  const cambiarPrefsEntreno = async (parcial: Partial<PreferenciasEntreno>) => {
+    setPrefsEntreno((prev) => ({ ...prev, ...parcial }));
+    await guardarPreferenciasEntreno(db, parcial);
   };
 
   const onExportar = async () => {
@@ -298,6 +315,38 @@ export default function AjustesScreen() {
             onValueChange={(v) => cambiarPerfil({ mostrarRecomendaciones: v })}
             trackColor={{ false: c.superficie2, true: c.acentoSuave }}
             thumbColor={perfil.mostrarRecomendaciones ? c.acento : c.textoSec}
+          />
+        </Fila>
+      </Tarjeta>
+
+      <Tarjeta style={{ gap: 12 }}>
+        <Texto v="subtitulo">Durante el entrenamiento</Texto>
+        <Fila style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Texto negrita>Autoiniciar descanso al marcar ✓</Texto>
+            <Texto v="pequeno">
+              Abre automáticamente el temporizador de descanso cada vez que completas una serie efectiva.
+            </Texto>
+          </View>
+          <Switch
+            value={prefsEntreno.autoDescanso}
+            onValueChange={(v) => cambiarPrefsEntreno({ autoDescanso: v })}
+            trackColor={{ false: c.superficie2, true: c.acentoSuave }}
+            thumbColor={prefsEntreno.autoDescanso ? c.acento : c.textoSec}
+          />
+        </Fila>
+        <Fila style={{ justifyContent: 'space-between' }}>
+          <View style={{ flex: 1, paddingRight: 10 }}>
+            <Texto negrita>Mostrar RIR por serie (opcional)</Texto>
+            <Texto v="pequeno">
+              Anota cuántas repeticiones te quedaron en reserva (0 = al fallo, 1–2 = muy cerca, 3+ = cómodo).
+            </Texto>
+          </View>
+          <Switch
+            value={prefsEntreno.mostrarRir}
+            onValueChange={(v) => cambiarPrefsEntreno({ mostrarRir: v })}
+            trackColor={{ false: c.superficie2, true: c.acentoSuave }}
+            thumbColor={prefsEntreno.mostrarRir ? c.acento : c.textoSec}
           />
         </Fila>
       </Tarjeta>

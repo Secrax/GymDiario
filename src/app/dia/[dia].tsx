@@ -6,15 +6,21 @@ import Ionicons from '@expo/vector-icons/Ionicons';
 import type { UnidadEjercicio } from '@/db/catalogo';
 import {
   agregarARutina,
+  borrarBorradorEntrenamiento,
+  contarEjerciciosPorDia,
+  duplicarDiaRutina,
   editarRutinaEjercicio,
   eliminarRutinaEjercicio,
   guardarDia,
+  leerBorradorEntrenamiento,
   leerPerfilEntrenamiento,
+  listarDias,
   listarRutinaDia,
   normalizarUnidad,
   obtenerDia,
   parseSeriesDetalle,
   reordenarRutina,
+  type DiaRutina,
   type Ejercicio,
   type RutinaEjercicio,
   type SerieInput,
@@ -55,6 +61,7 @@ import {
 import { SelectorEjercicio } from '@/components/SelectorEjercicio';
 import { FichaEjercicio } from '@/components/FichaEjercicio';
 import { TextoEnriquecido } from '@/components/TextoEnriquecido';
+import { cancelarAvisoDescanso } from '@/services/notificaciones';
 
 interface SerieEdit {
   kg: string;
@@ -79,6 +86,8 @@ export default function DiaRutinaScreen() {
   const [ejercicios, setEjercicios] = useState<RutinaEjercicio[]>([]);
   const [perfil, setPerfil] = useState<PerfilEntrenamiento>(PERFIL_DEFECTO);
   const [modalAgregar, setModalAgregar] = useState(false);
+  const [modalCopiar, setModalCopiar] = useState(false);
+  const [otrosDias, setOtrosDias] = useState<{ dia: DiaRutina; cant: number }[]>([]);
   const [ficha, setFicha] = useState<RutinaEjercicio | null>(null);
 
   const [editando, setEditando] = useState<RutinaEjercicio | null>(null);
@@ -116,6 +125,40 @@ export default function DiaRutinaScreen() {
     setNombre(nuevoNombre);
     setActivo(nuevoActivo);
     await guardarDia(db, diaNum, nuevoNombre, nuevoActivo);
+  };
+
+  const abrirCopiarDia = async () => {
+    const [todosDias, conteos] = await Promise.all([listarDias(db), contarEjerciciosPorDia(db)]);
+    setOtrosDias(
+      todosDias
+        .filter((d) => d.dia !== diaNum)
+        .map((d) => ({ dia: d, cant: conteos[d.dia] ?? 0 }))
+    );
+    setModalCopiar(true);
+  };
+
+  const ejecutarCopia = async (destino: number) => {
+    const n = await duplicarDiaRutina(db, diaNum, destino);
+    setModalCopiar(false);
+    Alert.alert(
+      'Día duplicado',
+      `Se copiaron ${n} ejercicios de ${DIAS[diaNum - 1]} a ${DIAS[destino - 1]}.`
+    );
+  };
+
+  const confirmarCopiarA = (destino: number, cantDestino: number) => {
+    if (cantDestino > 0) {
+      Alert.alert(
+        `Reemplazar ${DIAS[destino - 1]}`,
+        `${DIAS[destino - 1]} ya tiene ${cantDestino} ejercicios. ¿Reemplazarlos por la rutina de ${DIAS[diaNum - 1]}?`,
+        [
+          { text: 'Cancelar', style: 'cancel' },
+          { text: 'Copiar y reemplazar', style: 'destructive', onPress: () => ejecutarCopia(destino) },
+        ]
+      );
+    } else {
+      ejecutarCopia(destino);
+    }
   };
 
   const onAgregarEjercicio = async (ej: Ejercicio) => {
@@ -294,7 +337,18 @@ export default function DiaRutinaScreen() {
 
         <Fila style={{ justifyContent: 'space-between', marginTop: 4 }}>
           <Texto v="subtitulo">Ejercicios ({ejercicios.length})</Texto>
-          <Boton titulo="Agregar" icono="add" compacto onPress={() => setModalAgregar(true)} />
+          <Fila gap={8}>
+            {ejercicios.length > 0 && (
+              <Boton
+                titulo="Copiar día"
+                icono="copy-outline"
+                tipo="secundario"
+                compacto
+                onPress={abrirCopiarDia}
+              />
+            )}
+            <Boton titulo="Agregar" icono="add" compacto onPress={() => setModalAgregar(true)} />
+          </Fila>
         </Fila>
 
         {perfil.mostrarRecomendaciones && avisosDia.length > 0 && (
@@ -427,7 +481,33 @@ export default function DiaRutinaScreen() {
           <Boton
             titulo={`Entrenar rutina de ${DIAS[diaNum - 1]}`}
             icono="play"
-            onPress={() => router.push({ pathname: '/entrenar', params: { dia: String(diaNum) } })}
+            onPress={async () => {
+              const borr = await leerBorradorEntrenamiento(db);
+              if (borr && borr.ejercicios.length > 0) {
+                Alert.alert(
+                  'Entrenamiento en curso',
+                  `Tienes "${borr.nombre || 'un entrenamiento'}" sin terminar. ¿Quieres continuar donde quedaste o empezar ${DIAS[diaNum - 1]} desde cero?`,
+                  [
+                    { text: 'Cancelar', style: 'cancel' },
+                    {
+                      text: 'Continuar donde quedaste',
+                      onPress: () => router.push({ pathname: '/entrenar', params: { reanudar: '1' } }),
+                    },
+                    {
+                      text: 'Empezar nuevo',
+                      style: 'destructive',
+                      onPress: async () => {
+                        await cancelarAvisoDescanso();
+                        await borrarBorradorEntrenamiento(db);
+                        router.push({ pathname: '/entrenar', params: { dia: String(diaNum) } });
+                      },
+                    },
+                  ]
+                );
+              } else {
+                router.push({ pathname: '/entrenar', params: { dia: String(diaNum) } });
+              }
+            }}
             style={{ marginTop: 6 }}
           />
         )}
@@ -670,6 +750,68 @@ export default function DiaRutinaScreen() {
                 <Boton titulo="Cancelar" tipo="secundario" compacto onPress={() => setEditando(null)} />
                 <Boton titulo="Guardar" compacto onPress={guardarEdicion} />
               </Fila>
+            </Pressable>
+          </Pressable>
+        </Modal>
+
+        {/* Modal duplicar este día en otro día de la semana */}
+        <Modal
+          visible={modalCopiar}
+          transparent
+          animationType="fade"
+          onRequestClose={() => setModalCopiar(false)}
+        >
+          <Pressable
+            onPress={() => setModalCopiar(false)}
+            style={{
+              flex: 1,
+              backgroundColor: 'rgba(0,0,0,0.55)',
+              justifyContent: 'center',
+              padding: 20,
+            }}
+          >
+            <Pressable
+              onPress={() => {}}
+              style={{
+                backgroundColor: c.superficie,
+                borderRadius: 16,
+                padding: 18,
+                gap: 10,
+                borderWidth: StyleSheet.hairlineWidth,
+                borderColor: c.borde,
+              }}
+            >
+              <Texto v="subtitulo">Copiar {DIAS[diaNum - 1]} a otro día</Texto>
+              <Texto v="pequeno">
+                Elige en qué día quieres duplicar estos {ejercicios.length} ejercicios (útil para Frecuencia 2).
+              </Texto>
+              <View style={{ gap: 8 }}>
+                {otrosDias.map(({ dia, cant }) => (
+                  <Tarjeta
+                    key={dia.dia}
+                    onPress={() => confirmarCopiarA(dia.dia, cant)}
+                    style={{ paddingVertical: 10, paddingHorizontal: 12 }}
+                  >
+                    <Fila style={{ justifyContent: 'space-between' }}>
+                      <View style={{ flex: 1 }}>
+                        <Texto negrita>{DIAS[dia.dia - 1]}</Texto>
+                        <Texto v="pequeno">
+                          {cant > 0
+                            ? `${dia.nombre || 'Activo'} · ${cant} ejercicios (se reemplazará)`
+                            : 'Día libre / sin ejercicios'}
+                        </Texto>
+                      </View>
+                      <Ionicons name="copy-outline" size={20} color={c.acento} />
+                    </Fila>
+                  </Tarjeta>
+                ))}
+              </View>
+              <Boton
+                titulo="Cancelar"
+                tipo="secundario"
+                compacto
+                onPress={() => setModalCopiar(false)}
+              />
             </Pressable>
           </Pressable>
         </Modal>

@@ -6,7 +6,7 @@ import { normalizarTexto } from '@/utils/texto';
 import { parsearRango } from '@/utils/progresion';
 
 export const DB_NAME = 'gymdiario.db';
-const DB_VERSION = 6;
+const DB_VERSION = 7;
 
 async function columnaExiste(db: SQLiteDatabase, tabla: string, col: string) {
   const cols = await db.getAllAsync<{ name: string }>(`PRAGMA table_info(${tabla})`);
@@ -64,6 +64,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         dia INTEGER,                        -- rutina usada (puede ser NULL = libre)
         nombre TEXT NOT NULL DEFAULT '',
         notas TEXT NOT NULL DEFAULT '',
+        duracion_seg INTEGER NOT NULL DEFAULT 0,
         creado TEXT NOT NULL DEFAULT (datetime('now','localtime'))
       );
       CREATE TABLE IF NOT EXISTS serie (
@@ -74,7 +75,19 @@ export async function migrarDb(db: SQLiteDatabase) {
         numero INTEGER NOT NULL DEFAULT 1,
         kg REAL NOT NULL DEFAULT 0,
         reps INTEGER NOT NULL DEFAULT 0,
-        unidad TEXT NOT NULL DEFAULT 'reps'
+        unidad TEXT NOT NULL DEFAULT 'reps',
+        es_calentamiento INTEGER NOT NULL DEFAULT 0,
+        rir INTEGER
+      );
+      CREATE TABLE IF NOT EXISTS peso_corporal_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fecha TEXT NOT NULL,
+        peso_kg REAL NOT NULL,
+        cintura_cm REAL,
+        brazo_cm REAL,
+        pierna_cm REAL,
+        pecho_cm REAL,
+        notas TEXT NOT NULL DEFAULT ''
       );
       CREATE TABLE IF NOT EXISTS ajustes (
         clave TEXT PRIMARY KEY,
@@ -83,6 +96,7 @@ export async function migrarDb(db: SQLiteDatabase) {
       CREATE INDEX IF NOT EXISTS idx_serie_ejercicio ON serie(ejercicio_id);
       CREATE INDEX IF NOT EXISTS idx_serie_sesion ON serie(sesion_id);
       CREATE INDEX IF NOT EXISTS idx_sesion_fecha ON sesion(fecha);
+      CREATE INDEX IF NOT EXISTS idx_peso_corp_fecha ON peso_corporal_log(fecha);
     `);
 
     for (let d = 1; d <= 7; d++) {
@@ -114,7 +128,7 @@ export async function migrarDb(db: SQLiteDatabase) {
         }
       });
     }
-    version = 6;
+    version = 7;
   }
 
   if (version < 2) {
@@ -360,6 +374,32 @@ export async function migrarDb(db: SQLiteDatabase) {
       }
     });
     version = 6;
+  }
+
+  if (version < 7) {
+    if (!(await columnaExiste(db, 'sesion', 'duracion_seg'))) {
+      await db.execAsync('ALTER TABLE sesion ADD COLUMN duracion_seg INTEGER NOT NULL DEFAULT 0;');
+    }
+    if (!(await columnaExiste(db, 'serie', 'es_calentamiento'))) {
+      await db.execAsync('ALTER TABLE serie ADD COLUMN es_calentamiento INTEGER NOT NULL DEFAULT 0;');
+    }
+    if (!(await columnaExiste(db, 'serie', 'rir'))) {
+      await db.execAsync('ALTER TABLE serie ADD COLUMN rir INTEGER;');
+    }
+    await db.execAsync(`
+      CREATE TABLE IF NOT EXISTS peso_corporal_log (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        fecha TEXT NOT NULL,
+        peso_kg REAL NOT NULL,
+        cintura_cm REAL,
+        brazo_cm REAL,
+        pierna_cm REAL,
+        pecho_cm REAL,
+        notas TEXT NOT NULL DEFAULT ''
+      );
+      CREATE INDEX IF NOT EXISTS idx_peso_corp_fecha ON peso_corporal_log(fecha);
+    `);
+    version = 7;
   }
 
   // Asegurar fecha_inicio para el mapa de calendario y racha (desde que usa la app)

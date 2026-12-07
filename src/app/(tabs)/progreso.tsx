@@ -9,9 +9,11 @@ import {
   guardarVisibilidadProgreso,
   leerVisibilidadProgreso,
   listarDias,
+  listarRegistrosCorporales,
   normalizarUnidad,
   obtenerFechaInicio,
   recordsPorEjercicio,
+  type RegistroCorporal,
   type ResumenRecord,
   type SeccionProgreso,
   type VisibilidadProgreso,
@@ -22,14 +24,17 @@ import { calcularRacha, type EstadisticasRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
 import { Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto, Vacio } from '@/components/ui';
 import { CalendarioMes } from '@/components/CalendarioMes';
+import { SeccionPesoCorporal } from '@/components/SeccionPesoCorporal';
 
 const AYUDAS: Record<SeccionProgreso, string> = {
   resumen:
     'Muestra tu racha actual y máxima según los días fijos de tu rutina. Los días de descanso no cortan tu racha, y si faltas a un día fijo pero vas otro día de esa misma semana para compensar, la racha se mantiene activa.',
   calendario:
     'Mapa visual de asistencia desde que empezaste en la app: verde son los días en que entrenaste (incluidos días extra), rojo son los días de rutina a los que faltaste y sin color son tus días de descanso.',
+  corporal:
+    'Registra tu peso corporal y medidas opcionales de forma 100% local. La línea verde de Promedio 7d suaviza las subidas y bajadas diarias de agua para mostrarte tu tendencia real.',
   records:
-    'Tu mejor marca histórica (PR) en cada ejercicio. En ejercicios con peso verás tu peso máximo y tu 1RM estimado (el peso aproximado que podrías levantar a 1 repetición); en ejercicios de peso corporal verás tus repeticiones máximas o tu lastre extra.',
+    'Tu mejor marca histórica (PR) en series efectivas (sin contar calentamientos). En ejercicios con peso verás tu peso máximo y tu 1RM estimado; en peso corporal verás tus repeticiones máximas o lastre extra.',
 };
 
 function SeccionCard({
@@ -104,19 +109,22 @@ export default function ProgresoScreen() {
   const [diasActivos, setDiasActivos] = useState<number[]>([]);
   const [fechaInicio, setFechaInicio] = useState(hoyISO());
   const [records, setRecords] = useState<ResumenRecord[]>([]);
+  const [corporales, setCorporales] = useState<RegistroCorporal[]>([]);
   const [vis, setVis] = useState<VisibilidadProgreso>({
     resumen: true,
     calendario: true,
+    corporal: true,
     records: true,
   });
 
   const cargar = useCallback(async () => {
-    const [f, tot, d, fi, r, pref] = await Promise.all([
+    const [f, tot, d, fi, r, corp, pref] = await Promise.all([
       fechasEntrenadas(db),
       contarSesiones(db),
       listarDias(db),
       obtenerFechaInicio(db),
       recordsPorEjercicio(db),
+      listarRegistrosCorporales(db),
       leerVisibilidadProgreso(db),
     ]);
     setFechas(f);
@@ -124,6 +132,7 @@ export default function ProgresoScreen() {
     setDiasActivos(d.filter((x) => x.activo === 1).map((x) => x.dia));
     setFechaInicio(fi);
     setRecords(r);
+    setCorporales(corp);
     setVis(pref);
   }, [db]);
 
@@ -172,6 +181,15 @@ export default function ProgresoScreen() {
         onToggle={(v) => toggleSeccion('calendario', v)}
       >
         <CalendarioMes fechas={fechas} diasActivos={diasActivos} fechaInicio={fechaInicio} />
+      </SeccionCard>
+
+      <SeccionCard
+        titulo="Peso corporal y medidas"
+        ayuda={AYUDAS.corporal}
+        visible={vis.corporal}
+        onToggle={(v) => toggleSeccion('corporal', v)}
+      >
+        <SeccionPesoCorporal registros={corporales} onRecargar={cargar} />
       </SeccionCard>
 
       <SeccionCard

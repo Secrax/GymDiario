@@ -4,7 +4,7 @@ import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { listarSesiones, type SesionResumen } from '@/db/repo';
-import { fechaLarga } from '@/utils/fecha';
+import { fechaLarga, formatoDuracion } from '@/utils/fecha';
 import { formatoKg } from '@/utils/numeros';
 import { useTema } from '@/theme/TemaContext';
 import { Fila, Pantalla, Tarjeta, Texto, Vacio } from '@/components/ui';
@@ -41,7 +41,8 @@ export default function HistorialScreen() {
                 <Texto v="subtitulo">{s.nombre || 'Entrenamiento'}</Texto>
                 <Texto v="sec">
                   {s.ejercicios} {s.ejercicios === 1 ? 'ejercicio' : 'ejercicios'} · {s.series}{' '}
-                  {s.series === 1 ? 'serie' : 'series'} · {formatoKg(s.volumen)}
+                  {s.series === 1 ? 'serie' : 'series'}
+                  {s.duracion_seg > 0 ? ` · ⏱ ${formatoDuracion(s.duracion_seg)}` : ` · ${formatoKg(s.volumen)}`}
                 </Texto>
                 {s.notas ? (
                   <Texto v="pequeno" numberOfLines={2}>

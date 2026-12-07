@@ -2,6 +2,8 @@ import type { SQLiteDatabase } from 'expo-sqlite';
 import type { GrupoMuscular, TipoEjercicio, UnidadEjercicio } from './catalogo';
 import { hoyISO } from '@/utils/fecha';
 import { parsearRango } from '@/utils/progresion';
+import { normalizarTexto } from '@/utils/texto';
+import type { PlantillaRutina } from '@/utils/plantillasRutina';
 import {
   PERFIL_DEFECTO,
   type NivelUsuario,
@@ -53,6 +55,8 @@ export interface DiaRutina {
 export interface SerieInput {
   kg: number;
   reps: number; // cantidad: reps, segundos o metros según `unidad`
+  esCalentamiento?: boolean;
+  rir?: number | null;
 }
 
 export interface RutinaEjercicio {
@@ -88,6 +92,7 @@ export interface Sesion {
   dia: number | null;
   nombre: string;
   notas: string;
+  duracion_seg: number;
 }
 
 export interface SesionResumen extends Sesion {
@@ -105,6 +110,8 @@ export interface Serie {
   kg: number;
   reps: number;
   unidad: UnidadEjercicio;
+  es_calentamiento: number;
+  rir: number | null;
 }
 
 export function normalizarUnidad(u: string | null | undefined): UnidadEjercicio {
@@ -345,6 +352,104 @@ export async function reordenarRutina(db: SQLiteDatabase, idsEnOrden: number[]) 
   });
 }
 
+/** Duplica la rutina completa de un día a otro día de la semana (sobrescribe el destino). */
+export async function duplicarDiaRutina(
+  db: SQLiteDatabase,
+  diaOrigen: number,
+  diaDestino: number
+): Promise<number> {
+  if (diaOrigen === diaDestino) return 0;
+  const [info, lista] = await Promise.all([
+    obtenerDia(db, diaOrigen),
+    listarRutinaDia(db, diaOrigen),
+  ]);
+  await db.withTransactionAsync(async () => {
+    await db.runAsync(
+      'UPDATE dia_rutina SET nombre = ?, activo = 1 WHERE dia = ?',
+      info?.nombre ?? '',
+      diaDestino
+    );
+    await db.runAsync('DELETE FROM rutina_ejercicio WHERE dia = ?', diaDestino);
+    for (let i = 0; i < lista.length; i++) {
+      const r = lista[i];
+      await db.runAsync(
+        `INSERT INTO rutina_ejercicio
+          (dia, ejercicio_id, orden, series_obj, reps_obj, reps_min, reps_max, unidad, kg_obj, series_detalle, notas)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        diaDestino,
+        r.ejercicio_id,
+        i,
+        r.series_obj,
+        r.reps_obj,
+        r.reps_min,
+        r.reps_max,
+        r.unidad,
+        r.kg_obj,
+        r.series_detalle,
+        r.notas
+      );
+    }
+  });
+  return lista.length;
+}
+
+/** Reemplaza la semana actual con una plantilla prearmada usando los ejercicios del catálogo local. */
+export async function aplicarPlantillaRutina(
+  db: SQLiteDatabase,
+  plantilla: PlantillaRutina
+): Promise<{ diasConfigurados: number; ejerciciosAgregados: number }> {
+  const todos = await db.getAllAsync<{ id: number; nombre: string; unidad: string; peso_corporal: number }>(
+    'SELECT id, nombre, unidad, peso_corporal FROM ejercicio WHERE archivado = 0'
+  );
+  const mapaEj = new Map<string, { id: number; unidad: UnidadEjercicio; pesoCorporal: boolean }>();
+  for (const e of todos) {
+    mapaEj.set(normalizarTexto(e.nombre), {
+      id: e.id,
+      unidad: normalizarUnidad(e.unidad),
+      pesoCorporal: e.peso_corporal === 1,
+    });
+  }
+
+  let ejerciciosAgregados = 0;
+  const diasPlantilla = new Map(plantilla.dias.map((d) => [d.dia, d]));
+
+  await db.withTransactionAsync(async () => {
+    await db.runAsync('DELETE FROM rutina_ejercicio');
+    for (let dia = 1; dia <= 7; dia++) {
+      const dp = diasPlantilla.get(dia);
+      if (!dp) {
+        await db.runAsync('UPDATE dia_rutina SET nombre = ?, activo = 0 WHERE dia = ?', '', dia);
+        continue;
+      }
+      await db.runAsync('UPDATE dia_rutina SET nombre = ?, activo = 1 WHERE dia = ?', dp.nombre, dia);
+      let orden = 0;
+      for (const ejP of dp.ejercicios) {
+        const encontrado = mapaEj.get(normalizarTexto(ejP.nombre));
+        if (!encontrado) continue;
+        const u = ejP.unidad ?? encontrado.unidad;
+        const repsObj = ejP.repsMin === ejP.repsMax ? String(ejP.repsMin) : `${ejP.repsMin}-${ejP.repsMax}`;
+        await db.runAsync(
+          `INSERT INTO rutina_ejercicio
+            (dia, ejercicio_id, orden, series_obj, reps_obj, reps_min, reps_max, unidad, kg_obj)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+          dia,
+          encontrado.id,
+          orden++,
+          ejP.series,
+          repsObj,
+          ejP.repsMin,
+          ejP.repsMax,
+          u,
+          encontrado.pesoCorporal ? 0 : null
+        );
+        ejerciciosAgregados++;
+      }
+    }
+  });
+
+  return { diasConfigurados: plantilla.dias.length, ejerciciosAgregados };
+}
+
 /* ---------------- Sesiones / entrenamientos ---------------- */
 
 export interface EjercicioSesionInput {
@@ -361,31 +466,36 @@ export async function guardarSesion(
     dia: number | null;
     nombre: string;
     notas: string;
+    duracionSeg?: number;
     ejercicios: EjercicioSesionInput[];
     actualizarRutina?: boolean;
   }
 ): Promise<number> {
   let sesionId = datos.id ?? null;
   const esNueva = !sesionId;
+  const duracion = Math.max(0, Math.round(datos.duracionSeg ?? 0));
 
   await db.withTransactionAsync(async () => {
     if (sesionId) {
       await db.runAsync(
-        'UPDATE sesion SET fecha = ?, dia = ?, nombre = ?, notas = ? WHERE id = ?',
+        'UPDATE sesion SET fecha = ?, dia = ?, nombre = ?, notas = ?, duracion_seg = CASE WHEN ? > 0 THEN ? ELSE duracion_seg END WHERE id = ?',
         datos.fecha,
         datos.dia,
         datos.nombre,
         datos.notas,
+        duracion,
+        duracion,
         sesionId
       );
       await db.runAsync('DELETE FROM serie WHERE sesion_id = ?', sesionId);
     } else {
       const r = await db.runAsync(
-        'INSERT INTO sesion (fecha, dia, nombre, notas) VALUES (?, ?, ?, ?)',
+        'INSERT INTO sesion (fecha, dia, nombre, notas, duracion_seg) VALUES (?, ?, ?, ?, ?)',
         datos.fecha,
         datos.dia,
         datos.nombre,
-        datos.notas
+        datos.notas,
+        duracion
       );
       sesionId = r.lastInsertRowId;
     }
@@ -395,20 +505,24 @@ export async function guardarSesion(
       let n = 1;
       for (const s of ej.series) {
         await db.runAsync(
-          'INSERT INTO serie (sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps, unidad) VALUES (?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO serie (sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps, unidad, es_calentamiento, rir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
           sesionId,
           ej.ejercicioId,
           i,
           n++,
           s.kg,
           s.reps,
-          ej.unidad
+          ej.unidad,
+          s.esCalentamiento ? 1 : 0,
+          s.rir === undefined || s.rir === null ? null : s.rir
         );
       }
 
       if ((datos.actualizarRutina ?? esNueva) && datos.dia !== null && ej.series.length > 0) {
-        const maxKg = Math.max(...ej.series.map((s) => s.kg));
-        // Actualizamos peso, series realizadas y detalle SIN sobrescribir reps_min / reps_max (rango objetivo)
+        const efectivas = ej.series.filter((s) => !s.esCalentamiento);
+        const base = efectivas.length > 0 ? efectivas : ej.series;
+        const maxKg = Math.max(...base.map((s) => s.kg));
+        // Actualizamos peso y detalle de series EFECTIVAS sin sobrescribir reps_min / reps_max
         await db.runAsync(
           `UPDATE rutina_ejercicio
               SET series_obj = ?,
@@ -416,10 +530,10 @@ export async function guardarSesion(
                   kg_obj = ?,
                   series_detalle = ?
             WHERE dia = ? AND ejercicio_id = ?`,
-          ej.series.length,
+          base.length,
           ej.unidad,
           maxKg,
-          JSON.stringify(ej.series),
+          JSON.stringify(base.map((s) => ({ kg: s.kg, reps: s.reps }))),
           datos.dia,
           ej.ejercicioId
         );
@@ -445,7 +559,10 @@ export async function eliminarSesion(db: SQLiteDatabase, id: number) {
 }
 
 export function obtenerSesion(db: SQLiteDatabase, id: number) {
-  return db.getFirstAsync<Sesion>('SELECT id, fecha, dia, nombre, notas FROM sesion WHERE id = ?', id);
+  return db.getFirstAsync<Sesion>(
+    'SELECT id, fecha, dia, nombre, notas, duracion_seg FROM sesion WHERE id = ?',
+    id
+  );
 }
 
 export function seriesDeSesion(db: SQLiteDatabase, id: number) {
@@ -475,10 +592,10 @@ export function seriesDeSesion(db: SQLiteDatabase, id: number) {
 
 export function listarSesiones(db: SQLiteDatabase) {
   return db.getAllAsync<SesionResumen>(
-    `SELECT se.id, se.fecha, se.dia, se.nombre, se.notas,
+    `SELECT se.id, se.fecha, se.dia, se.nombre, se.notas, se.duracion_seg,
             COUNT(DISTINCT s.ejercicio_id) AS ejercicios,
-            COUNT(s.id) AS series,
-            COALESCE(SUM(s.kg * s.reps), 0) AS volumen
+            COALESCE(SUM(CASE WHEN s.es_calentamiento = 0 THEN 1 ELSE 0 END), 0) AS series,
+            COALESCE(SUM(CASE WHEN s.es_calentamiento = 0 THEN s.kg * s.reps ELSE 0 END), 0) AS volumen
        FROM sesion se LEFT JOIN serie s ON s.sesion_id = se.id
       GROUP BY se.id ORDER BY se.fecha DESC, se.id DESC`
   );
@@ -494,7 +611,7 @@ export async function contarSesiones(db: SQLiteDatabase): Promise<number> {
   return r?.n ?? 0;
 }
 
-/** Series de la última sesión (anterior a `excluirSesion`) en que se hizo el ejercicio. */
+/** Series efectivas (sin calentamiento) de la última sesión anterior en que se hizo el ejercicio. */
 export async function ultimasSeries(
   db: SQLiteDatabase,
   ejercicioId: number,
@@ -502,21 +619,21 @@ export async function ultimasSeries(
 ): Promise<{ fecha: string; unidad: UnidadEjercicio; series: SerieInput[] } | null> {
   const ult = await db.getFirstAsync<{ id: number; fecha: string }>(
     `SELECT se.id, se.fecha FROM sesion se JOIN serie s ON s.sesion_id = se.id
-      WHERE s.ejercicio_id = ? AND se.id != ?
+      WHERE s.ejercicio_id = ? AND se.id != ? AND s.es_calentamiento = 0
       ORDER BY se.fecha DESC, se.id DESC LIMIT 1`,
     ejercicioId,
     excluirSesion ?? -1
   );
   if (!ult) return null;
-  const rows = await db.getAllAsync<{ kg: number; reps: number; unidad: string }>(
-    'SELECT kg, reps, unidad FROM serie WHERE sesion_id = ? AND ejercicio_id = ? ORDER BY numero',
+  const rows = await db.getAllAsync<{ kg: number; reps: number; unidad: string; rir: number | null }>(
+    'SELECT kg, reps, unidad, rir FROM serie WHERE sesion_id = ? AND ejercicio_id = ? AND es_calentamiento = 0 ORDER BY numero',
     ult.id,
     ejercicioId
   );
   return {
     fecha: ult.fecha,
     unidad: normalizarUnidad(rows[0]?.unidad),
-    series: rows.map((r) => ({ kg: r.kg, reps: r.reps })),
+    series: rows.map((r) => ({ kg: r.kg, reps: r.reps, rir: r.rir })),
   };
 }
 
@@ -543,7 +660,7 @@ export async function progresoEjercicio(db: SQLiteDatabase, ejercicioId: number)
   }>(
     `SELECT se.id AS sesion_id, se.fecha, s.kg, s.reps, s.unidad
        FROM serie s JOIN sesion se ON se.id = s.sesion_id
-      WHERE s.ejercicio_id = ?
+      WHERE s.ejercicio_id = ? AND s.es_calentamiento = 0
       ORDER BY se.fecha, se.id, s.numero`,
     ejercicioId
   );
@@ -607,6 +724,7 @@ export function recordsPorEjercicio(db: SQLiteDatabase) {
             COUNT(DISTINCT s.sesion_id) AS sesiones,
             MAX(se.fecha) AS ultima
        FROM serie s JOIN ejercicio e ON e.id = s.ejercicio_id JOIN sesion se ON se.id = s.sesion_id
+      WHERE s.es_calentamiento = 0
       GROUP BY e.id ORDER BY MAX(se.fecha) DESC, e.nombre`
   );
 }
@@ -642,11 +760,12 @@ export async function obtenerFechaInicio(db: SQLiteDatabase): Promise<string> {
   return v || hoyISO();
 }
 
-export type SeccionProgreso = 'resumen' | 'calendario' | 'records';
+export type SeccionProgreso = 'resumen' | 'calendario' | 'corporal' | 'records';
 
 export interface VisibilidadProgreso {
   resumen: boolean;
   calendario: boolean;
+  corporal: boolean;
   records: boolean;
 }
 
@@ -655,6 +774,7 @@ export async function leerVisibilidadProgreso(db: SQLiteDatabase): Promise<Visib
   return {
     resumen: a.prog_resumen !== '0',
     calendario: a.prog_calendario !== '0',
+    corporal: a.prog_corporal !== '0',
     records: a.prog_records !== '0',
   };
 }
@@ -665,6 +785,164 @@ export async function guardarVisibilidadProgreso(
   visible: boolean
 ) {
   await guardarAjuste(db, `prog_${seccion}`, visible ? '1' : '0');
+}
+
+export interface PreferenciasEntreno {
+  autoDescanso: boolean;
+  mostrarRir: boolean;
+  barraDefectoKg: number;
+}
+
+export const PREFS_ENTRENO_DEFECTO: PreferenciasEntreno = {
+  autoDescanso: false,
+  mostrarRir: false,
+  barraDefectoKg: 20,
+};
+
+export async function leerPreferenciasEntreno(db: SQLiteDatabase): Promise<PreferenciasEntreno> {
+  const a = await leerAjustes(db);
+  const barra = Number(a.pref_barra_kg);
+  return {
+    autoDescanso: a.pref_auto_descanso === '1',
+    mostrarRir: a.pref_mostrar_rir === '1',
+    barraDefectoKg: !Number.isNaN(barra) && barra >= 0 ? barra : 20,
+  };
+}
+
+export async function guardarPreferenciasEntreno(
+  db: SQLiteDatabase,
+  parcial: Partial<PreferenciasEntreno>
+) {
+  if (parcial.autoDescanso !== undefined) {
+    await guardarAjuste(db, 'pref_auto_descanso', parcial.autoDescanso ? '1' : '0');
+  }
+  if (parcial.mostrarRir !== undefined) {
+    await guardarAjuste(db, 'pref_mostrar_rir', parcial.mostrarRir ? '1' : '0');
+  }
+  if (parcial.barraDefectoKg !== undefined) {
+    await guardarAjuste(db, 'pref_barra_kg', String(parcial.barraDefectoKg));
+  }
+}
+
+/* ---------------- Peso corporal y medidas ---------------- */
+
+export interface RegistroCorporal {
+  id: number;
+  fecha: string;
+  peso_kg: number;
+  cintura_cm: number | null;
+  brazo_cm: number | null;
+  pierna_cm: number | null;
+  pecho_cm: number | null;
+  notas: string;
+}
+
+export interface RegistroCorporalInput {
+  id?: number | null;
+  fecha: string;
+  pesoKg: number;
+  cinturaCm?: number | null;
+  brazoCm?: number | null;
+  piernaCm?: number | null;
+  pechoCm?: number | null;
+  notas?: string;
+}
+
+export function listarRegistrosCorporales(db: SQLiteDatabase) {
+  return db.getAllAsync<RegistroCorporal>(
+    'SELECT * FROM peso_corporal_log ORDER BY fecha ASC, id ASC'
+  );
+}
+
+export async function guardarRegistroCorporal(db: SQLiteDatabase, d: RegistroCorporalInput) {
+  if (d.id) {
+    await db.runAsync(
+      `UPDATE peso_corporal_log
+          SET fecha = ?, peso_kg = ?, cintura_cm = ?, brazo_cm = ?, pierna_cm = ?, pecho_cm = ?, notas = ?
+        WHERE id = ?`,
+      d.fecha,
+      d.pesoKg,
+      d.cinturaCm ?? null,
+      d.brazoCm ?? null,
+      d.piernaCm ?? null,
+      d.pechoCm ?? null,
+      (d.notas ?? '').trim(),
+      d.id
+    );
+    return d.id;
+  }
+  const r = await db.runAsync(
+    `INSERT INTO peso_corporal_log
+      (fecha, peso_kg, cintura_cm, brazo_cm, pierna_cm, pecho_cm, notas)
+     VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    d.fecha,
+    d.pesoKg,
+    d.cinturaCm ?? null,
+    d.brazoCm ?? null,
+    d.piernaCm ?? null,
+    d.pechoCm ?? null,
+    (d.notas ?? '').trim()
+  );
+  return r.lastInsertRowId;
+}
+
+export async function eliminarRegistroCorporal(db: SQLiteDatabase, id: number) {
+  await db.runAsync('DELETE FROM peso_corporal_log WHERE id = ?', id);
+}
+
+/* ---------------- Borrador autoguardado de entrenamiento en curso ---------------- */
+
+export interface EstadoDescansoPersistido {
+  key: number;
+  finMs: number;
+  totalBase: number;
+  pausado: boolean;
+  restantePausado: number;
+  minimizado: boolean;
+  etiqueta: string;
+  rangoTexto: string;
+  objetivoTexto: string;
+}
+
+export interface BorradorEntrenamiento {
+  version: number;
+  fecha: string;
+  diaAsociado: number | null;
+  nombre: string;
+  notas: string;
+  inicioMs: number;
+  actualizadoMs: number;
+  indiceActual: number;
+  paso: 'ejercicios' | 'resumen';
+  descanso: EstadoDescansoPersistido | null;
+  ejercicios: unknown[];
+}
+
+const CLAVE_BORRADOR = 'borrador_entrenamiento';
+
+export async function leerBorradorEntrenamiento(
+  db: SQLiteDatabase
+): Promise<BorradorEntrenamiento | null> {
+  const raw = await leerAjuste(db, CLAVE_BORRADOR);
+  if (!raw) return null;
+  try {
+    const parsed = JSON.parse(raw) as BorradorEntrenamiento;
+    if (!parsed || !Array.isArray(parsed.ejercicios)) return null;
+    return parsed;
+  } catch {
+    return null;
+  }
+}
+
+export async function guardarBorradorEntrenamiento(
+  db: SQLiteDatabase,
+  borrador: BorradorEntrenamiento
+): Promise<void> {
+  await guardarAjuste(db, CLAVE_BORRADOR, JSON.stringify(borrador));
+}
+
+export async function borrarBorradorEntrenamiento(db: SQLiteDatabase): Promise<void> {
+  await guardarAjuste(db, CLAVE_BORRADOR, null);
 }
 
 export async function leerPerfilEntrenamiento(db: SQLiteDatabase): Promise<PerfilEntrenamiento> {

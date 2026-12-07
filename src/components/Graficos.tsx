@@ -12,10 +12,14 @@ export interface PuntoGrafico {
 
 export function GraficoLinea({
   datos,
+  tendencia,
+  etiquetaTendencia = 'Promedio 7d',
   unidad = 'kg',
   alto = 190,
 }: {
   datos: PuntoGrafico[];
+  tendencia?: number[];
+  etiquetaTendencia?: string;
   unidad?: string;
   alto?: number;
 }) {
@@ -30,6 +34,7 @@ export function GraficoLinea({
     );
   }
 
+  const tieneTendencia = !!tendencia && tendencia.length === datos.length && datos.length > 1;
   const padL = 46;
   const padR = 16;
   const padT = 16;
@@ -39,14 +44,14 @@ export function GraficoLinea({
   const plotW = w - padL - padR;
   const plotH = h - padT - padB;
 
-  const vals = datos.map((d) => d.valor);
+  const vals = tieneTendencia ? [...datos.map((d) => d.valor), ...tendencia!] : datos.map((d) => d.valor);
   let minV = Math.min(...vals);
   let maxV = Math.max(...vals);
   if (minV === maxV) {
-    minV = Math.max(0, minV - 5);
-    maxV = maxV + 5;
+    minV = Math.max(0, minV - 2);
+    maxV = maxV + 2;
   } else {
-    const margen = (maxV - minV) * 0.12;
+    const margen = (maxV - minV) * 0.14;
     minV = Math.max(0, minV - margen);
     maxV = maxV + margen;
   }
@@ -61,6 +66,9 @@ export function GraficoLinea({
     puntos.length > 1
       ? `${pathLinea} L ${puntos[puntos.length - 1].x} ${padT + plotH} L ${puntos[0].x} ${padT + plotH} Z`
       : '';
+  const pathTendencia = tieneTendencia
+    ? tendencia!.map((v, i) => `${i === 0 ? 'M' : 'L'} ${xDe(i)} ${yDe(v)}`).join(' ')
+    : '';
 
   const ticksY = [minV, (minV + maxV) / 2, maxV];
   const indicesX =
@@ -85,19 +93,44 @@ export function GraficoLinea({
                 strokeWidth={1}
               />
               <SvgText x={padL - 6} y={y + 4} fill={c.textoSec} fontSize={10} textAnchor="end">
-                {formatoNum(t, 0)}
+                {formatoNum(t, maxV - minV < 10 ? 1 : 0)}
               </SvgText>
             </G>
           );
         })}
 
-        {pathArea ? <Path d={pathArea} fill={c.acento} opacity={0.14} /> : null}
+        {pathArea ? <Path d={pathArea} fill={c.acento} opacity={tieneTendencia ? 0.08 : 0.14} /> : null}
         {puntos.length > 1 && (
-          <Path d={pathLinea} fill="none" stroke={c.acento} strokeWidth={2.5} strokeLinejoin="round" />
+          <Path
+            d={pathLinea}
+            fill="none"
+            stroke={c.acento}
+            strokeWidth={tieneTendencia ? 1.5 : 2.5}
+            opacity={tieneTendencia ? 0.45 : 1}
+            strokeLinejoin="round"
+          />
         )}
 
+        {pathTendencia ? (
+          <Path
+            d={pathTendencia}
+            fill="none"
+            stroke={c.exito}
+            strokeWidth={2.8}
+            strokeLinejoin="round"
+          />
+        ) : null}
+
         {puntos.map((p, i) => (
-          <Circle key={i} cx={p.x} cy={p.y} r={4} fill={c.acento} stroke={c.superficie} strokeWidth={1.5} />
+          <Circle
+            key={i}
+            cx={p.x}
+            cy={p.y}
+            r={tieneTendencia ? 3.2 : 4}
+            fill={c.acento}
+            stroke={c.superficie}
+            strokeWidth={1.3}
+          />
         ))}
 
         {indicesX.map((i) => (
@@ -113,9 +146,25 @@ export function GraficoLinea({
           </SvgText>
         ))}
       </Svg>
-      <Texto v="pequeno" style={{ textAlign: 'right', marginTop: -4 }}>
-        Último: {formatoNum(datos[datos.length - 1].valor, 1)} {unidad}
-      </Texto>
+      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginTop: -2 }}>
+        {tieneTendencia ? (
+          <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 8, height: 8, borderRadius: 4, backgroundColor: c.acento }} />
+              <Texto v="pequeno">Registro</Texto>
+            </View>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
+              <View style={{ width: 12, height: 3, borderRadius: 2, backgroundColor: c.exito }} />
+              <Texto v="pequeno">{etiquetaTendencia}</Texto>
+            </View>
+          </View>
+        ) : (
+          <View />
+        )}
+        <Texto v="pequeno">
+          Último: {formatoNum(datos[datos.length - 1].valor, 1)} {unidad}
+        </Texto>
+      </View>
     </View>
   );
 }

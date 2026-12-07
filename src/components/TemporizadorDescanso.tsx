@@ -1,87 +1,142 @@
-import { useEffect, useState } from 'react';
-import { Modal, Pressable, StyleSheet, Vibration, View } from 'react-native';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { AppState, Modal, Pressable, StyleSheet, Vibration, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Ionicons from '@expo/vector-icons/Ionicons';
+import type { EstadoDescansoPersistido } from '@/db/repo';
+import { cancelarAvisoDescanso, programarAvisoDescanso } from '@/services/notificaciones';
 import { formatoReloj } from '@/utils/descanso';
 import { useTema } from '@/theme/TemaContext';
 import { Fila, Texto } from './ui';
 
 const PRESETS_SEG = [60, 90, 120, 180, 300];
 
+function calcularRestante(e: EstadoDescansoPersistido): number {
+  if (e.pausado) return Math.max(0, Math.round(e.restantePausado));
+  return Math.max(0, Math.ceil((e.finMs - Date.now()) / 1000));
+}
+
 export function TemporizadorDescanso({
-  segundosIniciales,
-  etiqueta,
-  rangoTexto,
-  objetivoTexto,
+  estado,
+  onActualizar,
   onCerrar,
 }: {
-  segundosIniciales: number;
-  etiqueta?: string;
-  rangoTexto?: string;
-  objetivoTexto?: string;
+  estado: EstadoDescansoPersistido;
+  onActualizar: (nuevo: EstadoDescansoPersistido) => void;
   onCerrar: () => void;
 }) {
   const { c, f } = useTema();
   const insets = useSafeAreaInsets();
   const bottomPad = Math.max(insets.bottom, 18) + 12;
 
-  const [totalBase, setTotalBase] = useState(Math.max(10, segundosIniciales));
-  const [restante, setRestante] = useState(Math.max(10, segundosIniciales));
-  const [activo, setActivo] = useState(true);
-  const [termino, setTermino] = useState(false);
-  const [minimizado, setMinimizado] = useState(false);
+  const [restante, setRestante] = useState(() => calcularRestante(estado));
+  const vibroFinRef = useRef<number>(0);
+
+  // Sincronizar con el reloj real del sistema (resiste bloqueo de pantalla y cambio de app)
+  const sincronizar = useCallback(() => {
+    const r = calcularRestante(estado);
+    setRestante(r);
+    if (!estado.pausado && r <= 0 && vibroFinRef.current !== estado.finMs) {
+      vibroFinRef.current = estado.finMs;
+      Vibration.vibrate([0, 350, 150, 350, 150, 400]);
+      if (estado.minimizado) {
+        onActualizar({ ...estado, minimizado: false });
+      }
+    }
+  }, [estado, onActualizar]);
 
   useEffect(() => {
-    const base = Math.max(10, segundosIniciales);
-    setTotalBase(base);
-    setRestante(base);
-    setActivo(true);
-    setTermino(false);
-    setMinimizado(false);
-  }, [segundosIniciales]);
-
-  useEffect(() => {
-    if (!activo || restante <= 0) return;
-    const id = setInterval(() => {
-      setRestante((prev) => {
-        if (prev <= 1) {
-          setActivo(false);
-          setTermino(true);
-          setMinimizado(false); // re-abrir grande al terminar para avisar claramente
-          Vibration.vibrate([0, 350, 150, 350, 150, 400]);
-          return 0;
-        }
-        return prev - 1;
-      });
-    }, 1000);
+    sincronizar();
+    if (estado.pausado) return;
+    const id = setInterval(sincronizar, 350);
     return () => clearInterval(id);
-  }, [activo, restante]);
+  }, [estado.pausado, estado.finMs, sincronizar]);
+
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active') sincronizar();
+    });
+    return () => sub.remove();
+  }, [sincronizar]);
+
+  // Programar o cancelar la notificación nativa del sistema para avisar en segundo plano
+  useEffect(() => {
+    if (!estado.pausado && estado.finMs > Date.now() + 1200) {
+      programarAvisoDescanso(estado.finMs, estado.etiqueta);
+    } else {
+      cancelarAvisoDescanso();
+    }
+  }, [estado.pausado, estado.finMs, estado.etiqueta]);
+
+  const termino = !estado.pausado && restante <= 0;
 
   const ajustar = (delta: number) => {
-    setTermino(false);
-    setRestante((prev) => {
-      const next = Math.max(5, prev + delta);
-      if (next > totalBase) setTotalBase(next);
-      return next;
+    const baseActual = calcularRestante(estado);
+    const nuevoRestante = Math.max(5, baseActual + delta);
+    const nuevoTotal = Math.max(estado.totalBase, nuevoRestante);
+    const nuevoFin = Date.now() + nuevoRestante * 1000;
+    vibroFinRef.current = 0;
+    onActualizar({
+      ...estado,
+      finMs: nuevoFin,
+      totalBase: nuevoTotal,
+      pausado: false,
+      restantePausado: nuevoRestante,
     });
-    setActivo(true);
+    setRestante(nuevoRestante);
+  };
+
+  const togglePausa = () => {
+    if (termino) {
+      reiniciar(estado.totalBase);
+      return;
+    }
+    if (estado.pausado) {
+      const r = Math.max(1, estado.restantePausado);
+      const nuevoFin = Date.now() + r * 1000;
+      vibroFinRef.current = 0;
+      onActualizar({
+        ...estado,
+        pausado: false,
+        finMs: nuevoFin,
+        restantePausado: r,
+      });
+    } else {
+      const r = calcularRestante(estado);
+      onActualizar({
+        ...estado,
+        pausado: true,
+        restantePausado: Math.max(1, r),
+      });
+      setRestante(Math.max(1, r));
+    }
   };
 
   const reiniciar = (seg?: number) => {
-    const nuevo = Math.max(10, seg ?? segundosIniciales);
-    setTotalBase(nuevo);
+    const nuevo = Math.max(10, seg ?? estado.totalBase);
+    const nuevoFin = Date.now() + nuevo * 1000;
+    vibroFinRef.current = 0;
+    onActualizar({
+      ...estado,
+      finMs: nuevoFin,
+      totalBase: nuevo,
+      pausado: false,
+      restantePausado: nuevo,
+    });
     setRestante(nuevo);
-    setTermino(false);
-    setActivo(true);
   };
 
-  const progreso = totalBase > 0 ? Math.max(0, Math.min(1, restante / totalBase)) : 0;
+  const cerrarTodo = () => {
+    cancelarAvisoDescanso();
+    onCerrar();
+  };
 
-  // Cuando está minimizado se muestra arriba de la pantalla (NUNCA tapado por la barra de Android)
-  if (minimizado) {
+  const progreso = estado.totalBase > 0 ? Math.max(0, Math.min(1, restante / estado.totalBase)) : 0;
+
+  // Minimizado: píldora arriba de la pantalla (nunca tapada por botones de Android)
+  if (estado.minimizado) {
     return (
       <Pressable
-        onPress={() => setMinimizado(false)}
+        onPress={() => onActualizar({ ...estado, minimizado: false })}
         style={({ pressed }) => ({
           marginHorizontal: 16,
           marginTop: 8,
@@ -112,7 +167,11 @@ export function TemporizadorDescanso({
                 color={termino ? '#FFFFFFDD' : c.sobreAcento + 'DD'}
                 numberOfLines={1}
               >
-                {termino ? '¡Descanso listo! Toca para abrir' : 'Descansando · Toca para agrandar'}
+                {termino
+                  ? '¡Descanso listo! Toca para abrir'
+                  : estado.pausado
+                    ? 'En pausa · Toca para agrandar'
+                    : 'Sigue corriendo en 2º plano · Toca para agrandar'}
               </Texto>
             </View>
           </Fila>
@@ -121,7 +180,7 @@ export function TemporizadorDescanso({
               <Pressable
                 onPress={(e) => {
                   e.stopPropagation();
-                  setActivo((a) => !a);
+                  togglePausa();
                 }}
                 hitSlop={8}
                 style={{
@@ -134,7 +193,7 @@ export function TemporizadorDescanso({
                 }}
               >
                 <Ionicons
-                  name={activo ? 'pause' : 'play'}
+                  name={estado.pausado ? 'play' : 'pause'}
                   size={18}
                   color={termino ? '#FFFFFF' : c.sobreAcento}
                 />
@@ -143,7 +202,7 @@ export function TemporizadorDescanso({
             <Pressable
               onPress={(e) => {
                 e.stopPropagation();
-                onCerrar();
+                cerrarTodo();
               }}
               hitSlop={8}
               style={{
@@ -169,7 +228,7 @@ export function TemporizadorDescanso({
       transparent
       animationType="slide"
       statusBarTranslucent={false}
-      onRequestClose={() => (termino ? onCerrar() : setMinimizado(true))}
+      onRequestClose={() => (termino ? cerrarTodo() : onActualizar({ ...estado, minimizado: true }))}
     >
       <View
         style={{
@@ -204,21 +263,22 @@ export function TemporizadorDescanso({
                   {termino ? '¡DESCANSO TERMINADO!' : 'TEMPORIZADOR DE DESCANSO'}
                 </Texto>
               </Fila>
-              {etiqueta ? (
+              {estado.etiqueta ? (
                 <Texto v="subtitulo" numberOfLines={2}>
-                  {etiqueta}
+                  {estado.etiqueta}
                 </Texto>
               ) : null}
-              {rangoTexto ? (
+              {estado.rangoTexto ? (
                 <Texto v="pequeno">
-                  Sugerido{objetivoTexto ? ` (${objetivoTexto})` : ''}: {rangoTexto}
+                  Sugerido{estado.objetivoTexto ? ` (${estado.objetivoTexto})` : ''}:{' '}
+                  {estado.rangoTexto}
                 </Texto>
               ) : null}
             </View>
 
             {!termino && (
               <Pressable
-                onPress={() => setMinimizado(true)}
+                onPress={() => onActualizar({ ...estado, minimizado: true })}
                 style={({ pressed }) => ({
                   backgroundColor: c.superficie2,
                   paddingHorizontal: 12,
@@ -248,7 +308,7 @@ export function TemporizadorDescanso({
               alignItems: 'center',
               gap: 14,
               borderWidth: 2,
-              borderColor: termino ? c.exito : activo ? c.acento + '55' : c.borde,
+              borderColor: termino ? c.exito : !estado.pausado ? c.acento + '55' : c.borde,
             }}
           >
             <Texto
@@ -286,9 +346,9 @@ export function TemporizadorDescanso({
             <Texto v="sec" color={termino ? c.exito : c.textoSec} negrita={termino}>
               {termino
                 ? '¡Listo para la siguiente serie!'
-                : activo
-                  ? 'Cuenta regresiva en curso'
-                  : 'En pausa'}
+                : estado.pausado
+                  ? 'En pausa'
+                  : 'Sigue corriendo aunque apagues la pantalla o cambies de app'}
             </Texto>
           </View>
 
@@ -302,9 +362,9 @@ export function TemporizadorDescanso({
                   onPress={() => reiniciar(seg)}
                   style={({ pressed }) => ({
                     flex: 1,
-                    backgroundColor: totalBase === seg ? c.acentoSuave : c.superficie2,
+                    backgroundColor: estado.totalBase === seg ? c.acentoSuave : c.superficie2,
                     borderWidth: 1,
-                    borderColor: totalBase === seg ? c.acento : c.borde,
+                    borderColor: estado.totalBase === seg ? c.acento : c.borde,
                     borderRadius: 12,
                     paddingVertical: 10,
                     alignItems: 'center',
@@ -314,7 +374,7 @@ export function TemporizadorDescanso({
                   <Texto
                     v="pequeno"
                     negrita
-                    color={totalBase === seg ? c.acento : c.texto}
+                    color={estado.totalBase === seg ? c.acento : c.texto}
                     style={{ fontVariant: ['tabular-nums'] }}
                   >
                     {formatoReloj(seg)}
@@ -346,7 +406,7 @@ export function TemporizadorDescanso({
             </Pressable>
 
             <Pressable
-              onPress={() => (termino ? reiniciar() : setActivo((a) => !a))}
+              onPress={togglePausa}
               style={({ pressed }) => ({
                 flex: 1.4,
                 minHeight: 56,
@@ -360,12 +420,12 @@ export function TemporizadorDescanso({
               })}
             >
               <Ionicons
-                name={termino ? 'refresh' : activo ? 'pause' : 'play'}
+                name={termino ? 'refresh' : estado.pausado ? 'play' : 'pause'}
                 size={22}
                 color={c.sobreAcento}
               />
               <Texto negrita color={c.sobreAcento} style={{ fontSize: f(16) }}>
-                {termino ? 'Repetir' : activo ? 'Pausar' : 'Reanudar'}
+                {termino ? 'Repetir' : estado.pausado ? 'Reanudar' : 'Pausar'}
               </Texto>
             </Pressable>
 
@@ -410,7 +470,7 @@ export function TemporizadorDescanso({
             </Pressable>
 
             <Pressable
-              onPress={onCerrar}
+              onPress={cerrarTodo}
               style={({ pressed }) => ({
                 flex: 1.4,
                 minHeight: 50,

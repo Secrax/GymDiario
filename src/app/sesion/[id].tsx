@@ -9,7 +9,7 @@ import {
   type Serie,
   type Sesion,
 } from '@/db/repo';
-import { fechaLarga } from '@/utils/fecha';
+import { fechaLarga, formatoDuracion } from '@/utils/fecha';
 import { formatoPesoSerie, formatoValorUnidad } from '@/utils/numeros';
 import { normalizarUnidad } from '@/db/repo';
 import { useTema } from '@/theme/TemaContext';
@@ -26,8 +26,9 @@ export default function SesionDetalleScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const sesionId = Number(id);
   const db = useSQLiteContext();
-  const { oscuro } = useTema();
+  const { c, oscuro } = useTema();
   const colorSub = oscuro ? '#90CAF9' : '#1565C0';
+  const colorCalent = oscuro ? '#FFB74D' : '#E65100';
 
   const [sesion, setSesion] = useState<Sesion | null>(null);
   const [series, setSeries] = useState<SerieConNombre[]>([]);
@@ -101,29 +102,55 @@ export default function SesionDetalleScreen() {
 
         <Fila>
           <Stat valor={String(grupos.length)} etiqueta="Ejercicios" />
-          <Stat valor={String(series.length)} etiqueta="Series" />
+          <Stat
+            valor={String(series.filter((s) => s.es_calentamiento === 0).length)}
+            etiqueta="Series efectivas"
+          />
+          {sesion.duracion_seg > 0 && (
+            <Stat valor={formatoDuracion(sesion.duracion_seg)} etiqueta="Duración" />
+          )}
         </Fila>
 
-        {grupos.map((g) => (
-          <Tarjeta key={g.ejercicioId} onPress={() => router.push(`/ejercicio/${g.ejercicioId}`)} style={{ gap: 8 }}>
-            <View style={{ gap: 4 }}>
-              <Texto v="subtitulo">{g.nombre}</Texto>
-              <Fila gap={6} style={{ flexWrap: 'wrap' }}>
-                <Etiqueta texto={g.grupo} />
-                {g.subgrupo ? <Etiqueta texto={g.subgrupo} color={colorSub} /> : null}
-              </Fila>
-            </View>
-            {g.series.map((s) => (
-              <Fila key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 2 }}>
-                <Texto v="sec">Serie {s.numero}</Texto>
-                <Texto negrita>
-                  {formatoPesoSerie(s.kg, g.pesoCorporal)} ×{' '}
-                  {formatoValorUnidad(s.reps, normalizarUnidad(s.unidad))}
-                </Texto>
-              </Fila>
-            ))}
-          </Tarjeta>
-        ))}
+        {grupos.map((g) => {
+          let numEf = 0;
+          return (
+            <Tarjeta
+              key={g.ejercicioId}
+              onPress={() => router.push(`/ejercicio/${g.ejercicioId}`)}
+              style={{ gap: 8 }}
+            >
+              <View style={{ gap: 4 }}>
+                <Texto v="subtitulo">{g.nombre}</Texto>
+                <Fila gap={6} style={{ flexWrap: 'wrap' }}>
+                  <Etiqueta texto={g.grupo} />
+                  {g.subgrupo ? <Etiqueta texto={g.subgrupo} color={colorSub} /> : null}
+                </Fila>
+              </View>
+              {g.series.map((s) => {
+                const esCal = s.es_calentamiento === 1;
+                const etiquetaSerie = esCal ? 'Calentamiento' : `Serie ${++numEf}`;
+                return (
+                  <Fila key={s.id} style={{ justifyContent: 'space-between', paddingVertical: 2 }}>
+                    <Texto v="sec" color={esCal ? colorCalent : c.textoSec} negrita={esCal}>
+                      {etiquetaSerie}
+                    </Texto>
+                    <Fila gap={8}>
+                      <Texto negrita>
+                        {formatoPesoSerie(s.kg, g.pesoCorporal)} ×{' '}
+                        {formatoValorUnidad(s.reps, normalizarUnidad(s.unidad))}
+                      </Texto>
+                      {!esCal && s.rir !== null && s.rir !== undefined && (
+                        <Texto v="pequeno" color={c.acento}>
+                          RIR {s.rir >= 3 ? '3+' : s.rir}
+                        </Texto>
+                      )}
+                    </Fila>
+                  </Fila>
+                );
+              })}
+            </Tarjeta>
+          );
+        })}
 
         <Fila style={{ marginTop: 8 }}>
           <Boton

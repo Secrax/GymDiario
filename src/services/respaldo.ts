@@ -16,6 +16,7 @@ interface RespaldoData {
     rutina_ejercicio: Record<string, unknown>[];
     sesion: Record<string, unknown>[];
     serie: Record<string, unknown>[];
+    peso_corporal_log?: Record<string, unknown>[];
     ajustes: Record<string, unknown>[];
   };
 }
@@ -31,7 +32,7 @@ function migrarGrupoLegacy(grupo: string, subgrupo: string): [string, string] {
 export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
   const data: RespaldoData = {
     app: 'GymDiario',
-    version: 5,
+    version: 6,
     exportado: new Date().toISOString(),
     tablas: {
       ejercicio: await db.getAllAsync('SELECT * FROM ejercicio'),
@@ -39,6 +40,7 @@ export async function exportarRespaldo(db: SQLiteDatabase): Promise<void> {
       rutina_ejercicio: await db.getAllAsync('SELECT * FROM rutina_ejercicio'),
       sesion: await db.getAllAsync('SELECT * FROM sesion'),
       serie: await db.getAllAsync('SELECT * FROM serie'),
+      peso_corporal_log: await db.getAllAsync('SELECT * FROM peso_corporal_log'),
       ajustes: await db.getAllAsync('SELECT * FROM ajustes'),
     },
   };
@@ -78,7 +80,7 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
     throw new Error('Este archivo no corresponde a un respaldo de GymDiario.');
   }
 
-  const { ejercicio, dia_rutina, rutina_ejercicio, sesion, serie, ajustes } = data.tablas;
+  const { ejercicio, dia_rutina, rutina_ejercicio, sesion, serie, peso_corporal_log, ajustes } = data.tablas;
   if (!Array.isArray(ejercicio) || !Array.isArray(dia_rutina)) {
     throw new Error('El respaldo está incompleto o dañado.');
   }
@@ -92,6 +94,7 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
         DELETE FROM rutina_ejercicio;
         DELETE FROM dia_rutina;
         DELETE FROM ejercicio;
+        DELETE FROM peso_corporal_log;
         DELETE FROM ajustes;
       `);
 
@@ -163,19 +166,20 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
 
       for (const s of sesion ?? []) {
         await db.runAsync(
-          'INSERT INTO sesion (id, fecha, dia, nombre, notas, creado) VALUES (?, ?, ?, ?, ?, ?)',
+          'INSERT INTO sesion (id, fecha, dia, nombre, notas, duracion_seg, creado) VALUES (?, ?, ?, ?, ?, ?, ?)',
           Number(s.id),
           String(s.fecha),
           s.dia === null || s.dia === undefined ? null : Number(s.dia),
           String(s.nombre ?? ''),
           String(s.notas ?? ''),
+          Number(s.duracion_seg ?? 0),
           String(s.creado ?? new Date().toISOString())
         );
       }
 
       for (const sr of serie ?? []) {
         await db.runAsync(
-          'INSERT INTO serie (id, sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps, unidad) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          'INSERT INTO serie (id, sesion_id, ejercicio_id, orden_ejercicio, numero, kg, reps, unidad, es_calentamiento, rir) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
           Number(sr.id),
           Number(sr.sesion_id),
           Number(sr.ejercicio_id),
@@ -183,7 +187,23 @@ export async function importarRespaldo(db: SQLiteDatabase): Promise<boolean> {
           Number(sr.numero ?? 1),
           Number(sr.kg ?? 0),
           Number(sr.reps ?? 0),
-          String(sr.unidad ?? 'reps')
+          String(sr.unidad ?? 'reps'),
+          Number(sr.es_calentamiento ?? 0),
+          sr.rir === null || sr.rir === undefined ? null : Number(sr.rir)
+        );
+      }
+
+      for (const pc of peso_corporal_log ?? []) {
+        await db.runAsync(
+          'INSERT INTO peso_corporal_log (id, fecha, peso_kg, cintura_cm, brazo_cm, pierna_cm, pecho_cm, notas) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+          Number(pc.id),
+          String(pc.fecha),
+          Number(pc.peso_kg),
+          pc.cintura_cm === null || pc.cintura_cm === undefined ? null : Number(pc.cintura_cm),
+          pc.brazo_cm === null || pc.brazo_cm === undefined ? null : Number(pc.brazo_cm),
+          pc.pierna_cm === null || pc.pierna_cm === undefined ? null : Number(pc.pierna_cm),
+          pc.pecho_cm === null || pc.pecho_cm === undefined ? null : Number(pc.pecho_cm),
+          String(pc.notas ?? '')
         );
       }
 

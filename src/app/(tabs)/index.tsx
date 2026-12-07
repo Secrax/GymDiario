@@ -1,22 +1,36 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { Alert, Modal, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  borrarBorradorEntrenamiento,
   contarEjerciciosPorDia,
   fechasEntrenadas,
+  leerBorradorEntrenamiento,
   listarDias,
   listarRutinaDia,
   listarSesiones,
+  normalizarUnidad,
   obtenerFechaInicio,
+  type BorradorEntrenamiento,
   type DiaRutina,
   type RutinaEjercicio,
   type SesionResumen,
 } from '@/db/repo';
-import { DIAS, DIAS_CORTOS, aISO, diaSemana, fechaLarga, hoyISO, inicioSemana, sumarDias } from '@/utils/fecha';
+import { cancelarAvisoDescanso } from '@/services/notificaciones';
+import {
+  DIAS,
+  DIAS_CORTOS,
+  aISO,
+  diaSemana,
+  fechaLarga,
+  formatoDuracion,
+  hoyISO,
+  inicioSemana,
+  sumarDias,
+} from '@/utils/fecha';
 import { formatoKg, sufijoUnidad } from '@/utils/numeros';
-import { normalizarUnidad } from '@/db/repo';
 import { calcularRacha } from '@/utils/racha';
 import { useTema } from '@/theme/TemaContext';
 import { Boton, Etiqueta, Fila, Pantalla, Stat, Tarjeta, Texto } from '@/components/ui';
@@ -38,17 +52,19 @@ export default function HoyScreen() {
   const [fechas, setFechas] = useState<string[]>([]);
   const [fechaInicio, setFechaInicio] = useState(hoy);
   const [totalSesiones, setTotalSesiones] = useState(0);
+  const [borrador, setBorrador] = useState<BorradorEntrenamiento | null>(null);
   const [modalOtra, setModalOtra] = useState(false);
   const [modalCalendario, setModalCalendario] = useState(false);
 
   const cargar = useCallback(async () => {
-    const [d, cnt, rut, sesiones, fchs, fi] = await Promise.all([
+    const [d, cnt, rut, sesiones, fchs, fi, borr] = await Promise.all([
       listarDias(db),
       contarEjerciciosPorDia(db),
       listarRutinaDia(db, diaHoy),
       listarSesiones(db),
       fechasEntrenadas(db),
       obtenerFechaInicio(db),
+      leerBorradorEntrenamiento(db),
     ]);
     setDias(d);
     setConteos(cnt);
@@ -57,7 +73,63 @@ export default function HoyScreen() {
     setFechas(fchs);
     setTotalSesiones(sesiones.length);
     setFechaInicio(fi);
+    setBorrador(borr && borr.ejercicios.length > 0 ? borr : null);
   }, [db, diaHoy, hoy]);
+
+  const abrirNuevoEntreno = (dia?: number) => {
+    const navegar = () => {
+      if (dia) {
+        router.push({ pathname: '/entrenar', params: { dia: String(dia) } });
+      } else {
+        router.push('/entrenar');
+      }
+    };
+    if (!borrador) {
+      navegar();
+      return;
+    }
+    Alert.alert(
+      'Entrenamiento en curso',
+      `Tienes "${borrador.nombre || 'un entrenamiento'}" sin terminar. ¿Quieres continuar donde quedaste o empezar uno nuevo?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Continuar donde quedaste',
+          onPress: () => router.push({ pathname: '/entrenar', params: { reanudar: '1' } }),
+        },
+        {
+          text: 'Empezar nuevo',
+          style: 'destructive',
+          onPress: async () => {
+            await cancelarAvisoDescanso();
+            await borrarBorradorEntrenamiento(db);
+            setBorrador(null);
+            navegar();
+          },
+        },
+      ]
+    );
+  };
+
+  const descartarBorrador = () => {
+    if (!borrador) return;
+    Alert.alert(
+      'Descartar entrenamiento en curso',
+      `¿Seguro que quieres borrar el borrador de "${borrador.nombre || 'Entrenamiento'}"?`,
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Descartar',
+          style: 'destructive',
+          onPress: async () => {
+            await cancelarAvisoDescanso();
+            await borrarBorradorEntrenamiento(db);
+            setBorrador(null);
+          },
+        },
+      ]
+    );
+  };
 
   useFocusEffect(
     useCallback(() => {
@@ -96,6 +168,51 @@ export default function HoyScreen() {
         <Texto v="titulo">GymDiario</Texto>
         <Texto v="sec">{fechaLarga(hoy)}</Texto>
       </View>
+
+      {borrador && (
+        <Tarjeta
+          style={{
+            gap: 10,
+            borderWidth: 1.5,
+            borderColor: c.acento,
+            backgroundColor: c.acentoSuave,
+          }}
+        >
+          <Fila gap={8}>
+            <Ionicons name="play-circle" size={24} color={c.acento} />
+            <View style={{ flex: 1 }}>
+              <Texto v="pequeno" negrita color={c.acento}>
+                ENTRENAMIENTO EN CURSO (AUTOGUARDADO)
+              </Texto>
+              <Texto v="subtitulo" numberOfLines={1}>
+                {borrador.nombre || 'Entrenamiento'}
+              </Texto>
+              <Texto v="pequeno">
+                Ejercicio {(borrador.indiceActual ?? 0) + 1} de {borrador.ejercicios.length}
+                {borrador.inicioMs
+                  ? ` · ⏱ ${formatoDuracion(Math.max(60, Math.round((Date.now() - borrador.inicioMs) / 1000)))}`
+                  : ''}
+              </Texto>
+            </View>
+          </Fila>
+          <Fila gap={8}>
+            <Boton
+              titulo="Continuar donde quedaste"
+              icono="play"
+              compacto
+              onPress={() => router.push({ pathname: '/entrenar', params: { reanudar: '1' } })}
+              style={{ flex: 1.6 }}
+            />
+            <Boton
+              titulo="Descartar"
+              tipo="secundario"
+              compacto
+              onPress={descartarBorrador}
+              style={{ flex: 0.9 }}
+            />
+          </Fila>
+        </Tarjeta>
+      )}
 
       <Fila>
         <Tarjeta
@@ -188,7 +305,7 @@ export default function HoyScreen() {
             <Boton
               titulo="Iniciar entrenamiento"
               icono="play"
-              onPress={() => router.push({ pathname: '/entrenar', params: { dia: String(diaHoy) } })}
+              onPress={() => abrirNuevoEntreno(diaHoy)}
               style={{ flex: 1 }}
             />
           ) : (
@@ -230,7 +347,8 @@ export default function HoyScreen() {
                 <View style={{ flex: 1, gap: 2 }}>
                   <Texto negrita>{s.nombre || 'Entrenamiento'}</Texto>
                   <Texto v="sec">
-                    {s.ejercicios} ejercicios · {s.series} series · {formatoKg(s.volumen)}
+                    {s.ejercicios} ejercicios · {s.series} series
+                    {s.duracion_seg > 0 ? ` · ${formatoDuracion(s.duracion_seg)}` : ` · ${formatoKg(s.volumen)}`}
                   </Texto>
                 </View>
                 <Ionicons name="checkmark-circle" size={24} color={c.exito} />
@@ -314,7 +432,7 @@ export default function HoyScreen() {
               <Tarjeta
                 onPress={() => {
                   setModalOtra(false);
-                  router.push('/entrenar');
+                  abrirNuevoEntreno();
                 }}
               >
                 <Fila style={{ justifyContent: 'space-between' }}>
@@ -334,7 +452,7 @@ export default function HoyScreen() {
                     key={d.dia}
                     onPress={() => {
                       setModalOtra(false);
-                      router.push({ pathname: '/entrenar', params: { dia: String(d.dia) } });
+                      abrirNuevoEntreno(d.dia);
                     }}
                   >
                     <Fila style={{ justifyContent: 'space-between' }}>

@@ -1,9 +1,11 @@
 import { useCallback, useMemo, useState } from 'react';
-import { Pressable, Switch, View } from 'react-native';
+import { Alert, Modal, Platform, Pressable, ScrollView, StatusBar, StyleSheet, Switch, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { router, useFocusEffect } from 'expo-router';
 import { useSQLiteContext } from 'expo-sqlite';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import {
+  aplicarPlantillaRutina,
   guardarDia,
   guardarPerfilEntrenamiento,
   leerPerfilEntrenamiento,
@@ -13,6 +15,7 @@ import {
   type RutinaEjercicio,
 } from '@/db/repo';
 import { DIAS } from '@/utils/fecha';
+import { PLANTILLAS_RUTINA, type PlantillaRutina } from '@/utils/plantillasRutina';
 import {
   FUNDAMENTOS_CIENTIFICOS,
   PERFIL_DEFECTO,
@@ -22,7 +25,7 @@ import {
   type PerfilEntrenamiento,
 } from '@/utils/analisisRutina';
 import { useTema } from '@/theme/TemaContext';
-import { Chip, Etiqueta, Fila, Pantalla, Tarjeta, Texto } from '@/components/ui';
+import { Boton, Chip, Etiqueta, Fila, Pantalla, Tarjeta, Texto } from '@/components/ui';
 import { TextoEnriquecido } from '@/components/TextoEnriquecido';
 
 const NIVELES: { valor: NivelUsuario; etiqueta: string }[] = [
@@ -40,6 +43,10 @@ const OBJETIVOS: { valor: ObjetivoUsuario; etiqueta: string }[] = [
 export default function RutinaScreen() {
   const db = useSQLiteContext();
   const { c, oscuro } = useTema();
+  const insets = useSafeAreaInsets();
+  const topModalInset =
+    Math.max(insets.top, Platform.OS === 'android' ? (StatusBar.currentHeight ?? 24) : 12) + 10;
+  const bottomInset = Math.max(insets.bottom, 16);
   const colorAdv = oscuro ? '#FFB74D' : '#E65100';
   const colorSug = oscuro ? '#64B5F6' : '#1565C0';
 
@@ -49,6 +56,8 @@ export default function RutinaScreen() {
   const [editarPerfil, setEditarPerfil] = useState(false);
   const [verAnalisis, setVerAnalisis] = useState(true);
   const [verFundamentos, setVerFundamentos] = useState(false);
+  const [modalPlantillas, setModalPlantillas] = useState(false);
+  const [plantillaAbierta, setPlantillaAbierta] = useState<string | null>('torso_pierna_4');
 
   const cargar = useCallback(async () => {
     const [d, rut, perf] = await Promise.all([
@@ -77,6 +86,28 @@ export default function RutinaScreen() {
     await guardarPerfilEntrenamiento(db, parcial);
   };
 
+  const onAplicarPlantilla = (p: PlantillaRutina) => {
+    Alert.alert(
+      `Importar "${p.titulo}"`,
+      'Esto reemplazará tu rutina semanal actual por los días y ejercicios de esta plantilla (tu historial de entrenamientos y récords NO se borra). Luego puedes editar cualquier día o ejercicio.',
+      [
+        { text: 'Cancelar', style: 'cancel' },
+        {
+          text: 'Importar plantilla',
+          onPress: async () => {
+            const res = await aplicarPlantillaRutina(db, p);
+            setModalPlantillas(false);
+            await cargar();
+            Alert.alert(
+              'Plantilla cargada',
+              `Se configuraron ${res.diasConfigurados} días activos con ${res.ejerciciosAgregados} ejercicios.`
+            );
+          },
+        },
+      ]
+    );
+  };
+
   const analisis = useMemo(
     () => analizarRutinaSemanal(dias, rutinaPorDia, perfil),
     [dias, rutinaPorDia, perfil]
@@ -87,7 +118,7 @@ export default function RutinaScreen() {
 
   return (
     <Pantalla>
-      <Tarjeta style={{ gap: 6 }}>
+      <Tarjeta style={{ gap: 10 }}>
         <Fila style={{ justifyContent: 'space-between' }}>
           <Texto v="subtitulo">Tu semana de gimnasio</Texto>
           <Etiqueta texto={`${activos}/7 días`} />
@@ -95,6 +126,13 @@ export default function RutinaScreen() {
         <Texto v="sec">
           Activa los días fijos que vas al gimnasio y toca cada día para armar o editar su rutina.
         </Texto>
+        <Boton
+          titulo="Importar plantilla lista (PPL, Torso/Pierna, Full Body)"
+          icono="layers-outline"
+          tipo="secundario"
+          compacto
+          onPress={() => setModalPlantillas(true)}
+        />
       </Tarjeta>
 
       {perfil.mostrarRecomendaciones && (
@@ -358,6 +396,106 @@ export default function RutinaScreen() {
           </Tarjeta>
         );
       })}
+      {/* Modal de Plantillas listas para importar */}
+      <Modal
+        visible={modalPlantillas}
+        animationType="slide"
+        statusBarTranslucent={false}
+        onRequestClose={() => setModalPlantillas(false)}
+      >
+        <View style={{ flex: 1, backgroundColor: c.fondo, paddingTop: topModalInset }}>
+          <Fila
+            style={{
+              paddingHorizontal: 16,
+              justifyContent: 'space-between',
+              marginBottom: 10,
+            }}
+          >
+            <View style={{ flex: 1, paddingRight: 8 }}>
+              <Texto v="subtitulo">Plantillas de rutina</Texto>
+              <Texto v="pequeno">Elige una base equilibrada y luego personalízala a tu gusto</Texto>
+            </View>
+            <Pressable onPress={() => setModalPlantillas(false)} hitSlop={10}>
+              <Ionicons name="close" size={26} color={c.texto} />
+            </Pressable>
+          </Fila>
+
+          <ScrollView
+            contentContainerStyle={{
+              padding: 16,
+              paddingBottom: bottomInset + 24,
+              gap: 12,
+            }}
+          >
+            {PLANTILLAS_RUTINA.map((p) => {
+              const abierta = plantillaAbierta === p.id;
+              return (
+                <Tarjeta key={p.id} style={{ gap: 10 }}>
+                  <Pressable onPress={() => setPlantillaAbierta(abierta ? null : p.id)}>
+                    <Fila style={{ justifyContent: 'space-between', alignItems: 'flex-start' }}>
+                      <View style={{ flex: 1, gap: 4 }}>
+                        <Texto v="subtitulo">{p.titulo}</Texto>
+                        <Fila gap={6} style={{ flexWrap: 'wrap' }}>
+                          <Etiqueta texto={p.subtitulo} />
+                          <Etiqueta texto={p.nivel} color={c.exito} />
+                        </Fila>
+                      </View>
+                      <Ionicons
+                        name={abierta ? 'chevron-up' : 'chevron-down'}
+                        size={20}
+                        color={c.textoSec}
+                      />
+                    </Fila>
+                    <Texto v="sec" style={{ marginTop: 6 }}>
+                      {p.descripcion}
+                    </Texto>
+                  </Pressable>
+
+                  {abierta && (
+                    <View style={{ gap: 8, paddingTop: 4 }}>
+                      {p.dias.map((d) => (
+                        <View
+                          key={d.dia}
+                          style={{
+                            backgroundColor: c.superficie2,
+                            borderRadius: 12,
+                            padding: 10,
+                            gap: 4,
+                            borderWidth: StyleSheet.hairlineWidth,
+                            borderColor: c.borde,
+                          }}
+                        >
+                          <Texto negrita color={c.acento}>
+                            {DIAS[d.dia - 1]} · {d.nombre}
+                          </Texto>
+                          {d.ejercicios.map((e, i) => (
+                            <Fila key={i} style={{ justifyContent: 'space-between' }}>
+                              <Texto v="pequeno" style={{ flex: 1 }}>
+                                • {e.nombre}
+                              </Texto>
+                              <Texto v="pequeno" negrita>
+                                {e.series}×{e.repsMin}–{e.repsMax}
+                                {e.unidad === 'tiempo' ? 's' : ''}
+                              </Texto>
+                            </Fila>
+                          ))}
+                        </View>
+                      ))}
+                    </View>
+                  )}
+
+                  <Boton
+                    titulo="Cargar esta plantilla"
+                    icono="download-outline"
+                    compacto
+                    onPress={() => onAplicarPlantilla(p)}
+                  />
+                </Tarjeta>
+              );
+            })}
+          </ScrollView>
+        </View>
+      </Modal>
     </Pantalla>
   );
 }
